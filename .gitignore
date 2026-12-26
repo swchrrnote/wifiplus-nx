@@ -1,0 +1,18 @@
+# Build output
+probe/build/
+*.elf
+*.nacp
+*.nro
+*.nso
+*.kip
+__pycache__/
+
+# Measurements can contain router addresses
+results/
+report-*.txt
+deep-steps-*.txt
+
+# Never commit keys or Nintendo's files
+*.keys
+*.nca
+*.bin

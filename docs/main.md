@@ -1,0 +1,35 @@
+# nx-wlan documentation
+
+One page per part of the project. [PLAN.md](../PLAN.md) says what comes next; these pages describe what exists and what
+is known.
+
+## Components
+
+| Page | What it is | State |
+|---|---|---|
+| [probe](components/probe.md) | Measuring app for the console | Builds; not yet run on a console |
+| [speedtest](components/speedtest.md) | PC speed tool and its protocol | Tested against a simulated Switch only |
+| [clm_dump](components/clm_dump.md) | Lists the channel profiles in the Wi-Fi firmware | Works on the known image |
+
+## Findings
+
+| Page | Question it answers |
+|---|---|
+| [channels](findings/channels.md) | Which channels can the hardware use, and at what power? |
+| [firmware](findings/firmware.md) | What runs on the Wi-Fi chip? |
+| [horizon_services](findings/horizon_services.md) | How does Horizon talk to Wi-Fi? |
+| [emummc_loading](findings/emummc_loading.md) | How can a change load on emuMMC only? |
+
+## Guides
+
+- [Taking measurements](measuring.md)
+- [Building](building.md)
+- [Changelog](changelog.md)
+
+## Rules for these pages
+
+- Every new block gets its own page, linked here, in the same change that adds it.
+- Findings carry a confidence level. **High**: read in source, binary or an official document. **Medium**: strong
+  inference. **Low**: user reports.
+- "Tested" means on a real console. Anything else says what it was tested on.
+- Never include passwords, keys, network names or Nintendo's files.
