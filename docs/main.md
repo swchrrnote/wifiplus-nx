@@ -9,6 +9,7 @@ is known.
 |---|---|---|
 | [probe](components/probe.md) | Measuring app for the console | Works on an OLED (HOS 20.3.0) |
 | [speedtest](components/speedtest.md) | PC speed tool and its protocol | Works with an OLED; UDP download not reliable |
+| [widthcheck](components/widthcheck.md) | Linux script that shows the real channel width | Capture works; no clear answer yet |
 | [clm_dump](components/clm_dump.md) | Lists the channel profiles in the Wi-Fi firmware | Works on the known image |
 
 ## Findings

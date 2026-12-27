@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+- **widthcheck**: first version. Listens on Linux for the Switch's real channel width.
+- **probe 0.4.0**: reports the radio profile in use. An OLED uses 1/1/0, the 80 MHz profile.
 - **probe 0.3.0**: copies the encrypted `wlan` and `nifm` modules to the SD card.
 - First look [inside `wlan`](findings/wlan_module.md): an OLED-only 80 MHz branch, and a WPA3 path that is switched off.
 - **probe 0.2.0**: each experimental `nifm` call gets its own session, so one refusal can't spoil the report. Reports the

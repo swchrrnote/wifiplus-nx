@@ -23,15 +23,26 @@ of radio settings. The function at `0x6c030` sends them to the chip.
 - 2.4 GHz is always 20 MHz. (High)
 - A separate reset routine at `0x6b900` sets both bands to 20 MHz and turns `vhtmode` off. (High)
 
-**So the driver can already ask for 80 MHz on an OLED, yet [our speed tests](measurements.md) look like 20 MHz.** Possible
-reasons, none confirmed:
+**The console uses setting 1/1/0**, read with probe 0.4.0. So Horizon picks the profile that asks for 80 MHz. (High)
 
-1. Normal Wi-Fi uses a setting other than 1/1, so it never reaches the 80 MHz branch.
-2. The reset routine runs afterwards.
-3. The chip refuses, for example because of the country profile.
-4. The link is 80 MHz, and something else limits speed to about 150 Mbit/s.
+The request also looks well made: the driver takes the radio down first, and the reset routine is only seen running when a
+session closes. (Medium)
 
-The active setting can be read with `wlan` command 31, which would test the first one.
+Yet [our speed tests](measurements.md) look like 20 MHz. What is left:
+
+1. The chip or its country profile refuses 80 MHz. Channel 36 was no faster than 100, so it isn't only channel 100.
+2. The link is wider, and something else limits speed to about 150 Mbit/s.
+
+## Reading the real width
+
+No service call found on 20.3.0 returns it:
+
+- `SIGNAL_POLL` in the supplicant reports link speed and width, but `ExecWpaCommand` (`wlan:p` 18) only takes input and
+  returns no reply.
+- `wlan` 120 returns 0x2C bytes by design, but its data source is an empty stub in this build.
+- `GetTxPower` (`wlan` 202) needs a test setting, so it returns `0x7fa6b`.
+
+That leaves capturing the Wi-Fi traffic from another device, or a patched module.
 
 ## WPA3
 
@@ -47,6 +58,6 @@ recognise WPA3 networks. Still, Bruno's on-chip code may not be the only route.
 
 ## Next
 
-- Read the active setting on the console.
+- Capture the Switch's Wi-Fi traffic to see the real width.
 - Check how `nifm` classifies WPA3 networks and what it sends to `Connect`.
 - Check whether the host SAE path can work with the stock firmware.

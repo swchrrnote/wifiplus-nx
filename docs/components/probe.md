@@ -2,7 +2,8 @@
 
 A homebrew app that records what Horizon reports about its Wi-Fi, and answers the [PC speed tool](speedtest.md).
 
-**State:** 0.2.0 works on an OLED with HOS 20.3.0. The copy button added in 0.3.0 works too.
+**State:** 0.2.0 works on an OLED with HOS 20.3.0. The copy button (0.3.0) and the radio profile (0.4.0)
+work too.
 
 ## What it does
 
@@ -11,7 +12,7 @@ At start it saves a report to `/switch/nxwlan-probe/report-<time>.txt`:
 | Section | Contents |
 |---|---|
 | system | Horizon and Atmosphere version, model, emuMMC or sysMMC, app memory mode, dock state, CPU clock, region, factory country codes, `wlan_config` settings, build IDs of `wlan` and `nifm` |
-| link | Connection type, channel, signal strength, security type, allowed channels, raw access-point and telemetry data |
+| link | Connection type, channel, signal strength, radio profile ("setting"), security type, allowed channels, raw access-point and telemetry data |
 | scan | Raw results of a normal network scan |
 
 The report is saved once before the scan and again after it, so a failed scan doesn't lose the rest.
@@ -26,16 +27,13 @@ The report is saved once before the scan and again after it, so a failed scan do
 ## Deep probe
 
 The deep probe opens Nintendo's `wlan` module directly (15.0.0+) and calls only commands named "Get", plus the two that create a session. It ran without a crash on
-20.3.0. The normal report uses two of these calls, for channel and signal. Their formats are undocumented, so it could drop Wi-Fi or stop at an error screen. Each step is written to `deep-steps-<time>.txt` before the call, so a crash
+20.3.0. The normal report uses three of these calls, for channel, signal and radio profile. Their formats are undocumented, so it could drop Wi-Fi or stop at an error screen. Each step is written to `deep-steps-<time>.txt` before the call, so a crash
 shows its cause.
 
 ## Copy modules
 
 Saves Nintendo's `wlan` and `nifm` modules from system storage to `/switch/nxwlan-probe/modules/` as encrypted `.nca`
 files, for study on the PC. Nothing is written to system storage. The files are Nintendo's: never commit or share them.
-
-`GetCommunicationSetting` is not called yet. [Reading the module](../findings/wlan_module.md) showed that it returns only
-the radio profile, not a key.
 
 ## Undocumented replies
 

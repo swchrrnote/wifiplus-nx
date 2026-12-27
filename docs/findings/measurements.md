@@ -1,5 +1,24 @@
 # Measurements
 
+## 2026-12-27: channel 36 against 100, probe 0.4.0
+
+Same console, PC on a cable, router on Auto 20/40/80. Radio setting 1/1/0 every time. Figures in Mbit/s.
+
+| Test | Channel 100 | Channel 36, run 1 | Channel 36, run 2 |
+|---|---|---|---|
+| Download, 1 connection, 1 MiB | 116 | 103 | 92 |
+| Download, 4 connections, 1 MiB | 120 | 106 | 98 |
+| Upload, 1 connection | 137 | 35 | 102 |
+| Upload, 4 connections | 136 | 68 | 111 |
+| Upload, UDP | 136 | 57 | 68 |
+
+- **Channel 36 is not faster, and nothing passed 173 Mbit/s.** So radar rules on channel 100 are not what holds the
+  speed back. (Medium: channel 36 was busy)
+- **Interference on 36 is likely.** The scan saw six networks on channel 40, inside the same 80 MHz block, the strongest
+  at -39 dBm. Only one weak network (-90 dBm, on 116) was near channel 100. (Medium)
+- This was the best and steadiest channel 100 run so far. Its download limit (120) is closer to the upload limit (136)
+  than before.
+
 ## 2026-12-27: channel width, probe 0.2.0
 
 Same console, channel 100, PC on a 1 Gbit/s cable. Only the router's 5 GHz width setting changed. Figures in Mbit/s.
@@ -96,6 +115,7 @@ channel, at a 1201 Mbit/s link rate.
 
 ## Still needed
 
+- A direct look at the channel width. A first [capture](../components/widthcheck.md) showed the router offering 80 MHz to
+  the Switch, but missed the Switch's own messages and nearly all data packets.
 - A connection on channel 120. It is allowed, but untested.
-- The actual link rate, from the driver.
 - A wired run, to measure the network stack without Wi-Fi.

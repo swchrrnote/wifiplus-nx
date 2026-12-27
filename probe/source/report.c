@@ -265,12 +265,15 @@ static void system_section(void) {
 
 // 15.0.0+: ask the driver for the channel and signal. Works on 20.3.0; the layout is only
 // known for that reply size, so anything else is left alone.
-static bool driver_link(u32 *channel, s32 *rssi, u8 raw[0x34]) {
+static bool driver_link(u32 *channel, s32 *rssi, u8 raw[0x34], u32 *setting) {
     Service root = {0}, svc = {0};
     Probe p;
     bool ok = false;
     if (hosversionBefore(15, 0, 0) || R_FAILED(smGetService(&root, "wlan"))) return false;
     if (R_SUCCEEDED(serviceDispatch(&root, 0, .out_num_objects = 1, .out_objects = &svc))) {
+        // Three bytes naming the radio profile in use, see docs/findings/wlan_module.md.
+        probe(&svc, 31, 0, NULL, 0, &p);
+        if (R_SUCCEEDED(p.rc)) *setting = p.raw[0] | p.raw[1] << 8 | p.raw[2] << 16;
         probe(&svc, 105, 0, NULL, 0, &p);
         if (R_SUCCEEDED(p.rc) && p.raw_size == 0x34) {
             u16 ch;
@@ -293,19 +296,19 @@ void report_link_line(char *dst, size_t size) {
     u32 bars = 0;
     Result rc = nifmGetInternetConnectionStatus(&type, &bars, &st);
     s32 rssi = 0;
-    u32 channel = 0;
+    u32 channel = 0, setting = 0;
     u8 raw[0x34] = {0};
-    bool have_rssi = driver_link(&channel, &rssi, raw);
+    bool have_rssi = driver_link(&channel, &rssi, raw, &setting);
     if (hosversionBefore(15, 0, 0) && R_SUCCEEDED(wlaninfInitialize())) {
         have_rssi = R_SUCCEEDED(wlaninfGetRSSI(&rssi));
         wlaninfExit();
     }
     char rs[16] = "null";
     if (have_rssi) snprintf(rs, sizeof(rs), "%d", rssi);
-    snprintf(dst, size, "{\"rc\":%u,\"type\":\"%s\",\"bars\":%u,\"status\":%d,\"rssi\":%s,\"channel\":%u,"
+    snprintf(dst, size, "{\"rc\":%u,\"type\":\"%s\",\"bars\":%u,\"status\":%d,\"rssi\":%s,\"channel\":%u,\"setting\":\"%u/%u/%u\","
         "\"fields\":\"%02x%02x%02x%02x%02x%02x%02x%02x\",\"docked\":%s}",
         rc, type == NifmInternetConnectionType_WiFi ? "wifi" : type == NifmInternetConnectionType_Ethernet ? "lan" : "none",
-        bars, st, rs, channel, raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7], appletGetOperationMode() == AppletOperationMode_Console ? "true" : "false");
+        bars, st, rs, channel, setting & 0xFF, setting >> 8 & 0xFF, setting >> 16 & 0xFF, raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7], appletGetOperationMode() == AppletOperationMode_Console ? "true" : "false");
 }
 
 static void link_section(void) {
@@ -428,7 +431,7 @@ void report_deep(const char *path) {
             static const struct { u32 cmd; const char *name; } get[] = {
                 { 30, "wlan GetState" }, { 105, "wlan GetConnectionStatus" },
                 { 106, "wlan GetRssiAndSignalLevel" },
-            }; // GetCommunicationSetting (31) is skipped: its undocumented reply might hold a key
+            };
             for (size_t i = 0; i < sizeof(get) / sizeof(*get); i++) {
                 deep_mark(get[i].name);
                 probe(&svc, get[i].cmd, 0, NULL, 0, &p);
