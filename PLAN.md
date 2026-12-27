@@ -7,7 +7,7 @@ Status, 27 December 2026: **WPA3 works on an OLED** ([first test](docs/findings/
 | Loader that works on emuMMC only (Phase 3) | Works, [page](loader/README.md) |
 | Channels 149-165 (Phase 4) | Works, optional, [page](docs/components/channel_patch.md) |
 | WPA3 (Phase 6) | Works; local play untested, [page](driver/README.md) |
-| Speed (Phase 5) | Cause found: a fault keeps the link at 20 MHz. Fix built, not run on a console yet, [findings](docs/findings/speed.md) |
+| Speed (Phase 5) | 80 MHz works and doubles the speed on WPA2. WPA3 is still slow, [findings](docs/findings/speed.md) |
 
 The rest of this page is the original plan.
 

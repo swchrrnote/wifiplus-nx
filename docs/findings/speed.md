@@ -1,7 +1,8 @@
 # What limits the speed?
 
 **In short:** the link runs at **20 MHz** instead of 80, because of a fault in Nintendo's `wlan`. It means to use 80 MHz on an
-OLED, but never reads the option that says so. One changed instruction fixes that in the emulator. Not tried on a console yet.
+OLED, but never reads the option that says so. One changed instruction fixes that: on a console, WPA2 went from about 115 to
+**204 Mbit/s** down and from 137 to **290** up ([results](console_tests.md)). WPA3 is still slow, see below.
 
 ## Measured
 
@@ -48,11 +49,17 @@ In the emulator, from the options to the requests to the chip (`driver/test/widt
 - One request changes: `bw_cap` for 5 GHz goes from 1 to 7 when the console joins networks.
 - Local play, the other modes and other models send the same as before.
 
-## What to expect
+## Slow on WPA3
 
-80 MHz links carry up to 867 Mbit/s, but the console won't reach that. The next limits are likely to be in receiving:
+At 80 MHz, WPA3 reached only 30-50 Mbit/s with the same link rate, and idle pings took up to 104 ms. That speed is typical
+when each packet is sent on its own instead of many packed together (A-MPDU). With WPA3, the messages that switch packing on
+must be encrypted, so a fault there would explain it. (Low: not measured yet)
 
-- **Small buffers:** with the default 64 KiB, one download reached 80-84 Mbit/s here, and with 1 MiB 106-116.
+## What limits WPA2 now
+
+The next limits are likely to be in receiving:
+
+- **Small buffers:** at 80 MHz, one download reached 108 Mbit/s with the default 64 KiB and 204 with 1 MiB.
 - **UDP download** loses a third to a half of the packets even at 100 Mbit/s, so the receive path has little to spare.
 - `wlan` uses one 90-frame queue and a low-priority thread for receiving (`0xe9ef0`, `0xe986c`).
 

@@ -3,7 +3,8 @@
 ## 2026-12-27
 
 - **Found why an OLED is stuck at 20 MHz**: Nintendo's driver never reads the option that names the model. See
-  [speed](findings/speed.md). `wlan_patch.py --80mhz` repairs it. Not run on a console yet.
+  [speed](findings/speed.md). `wlan_patch.py --80mhz` repairs it. On a console, WPA2 is about twice as fast: 204 Mbit/s
+  down, 290 up. WPA3 is still slow.
 - The chip confirms WPA3 and H2E on a console, see [console tests](findings/console_tests.md).
 - **WPA3 with a phone hotspot works**, on channel 149 and with the newer H2E login. The first try was refused, see
   [console tests](findings/console_tests.md).

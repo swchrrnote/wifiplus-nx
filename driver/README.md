@@ -70,7 +70,7 @@ Tested with `driver/test/diagnostics.py`, which takes the status from the real c
 py -3 tools/wlan_patch.py --80mhz main driver/build/subsdk0.elf ../wlan_output
 ```
 
-Off by default until it has been tried on a console. It repairs a [fault in the original](../docs/findings/speed.md) that keeps
+Off by default. It [works on an OLED](../docs/findings/console_tests.md) and repairs a [fault in the original](../docs/findings/speed.md) that keeps
 an OLED at 20 MHz on 5 GHz. One instruction changes, at `0xef7a4`. Other models are not affected. Tested with
 `driver/test/width.py`. It can be combined with the other options.
 

@@ -2,6 +2,28 @@
 
 What our builds did on a real console. OLED, HOS 20.3.0, Atmosphere 1.12.3, emuMMC.
 
+## 2026-12-27: 80 MHz
+
+The diagnostic build plus `--80mhz`. Same console, router, channel 100 and cabled PC as below. One run each, in Mbit/s.
+
+| Test | 20 MHz, WPA2 | **80 MHz, WPA2** | 80 MHz, WPA3 |
+|---|---|---|---|
+| Width and `bw_cap` from the chip | 20 MHz, 1 | **80 MHz, 7** | 80 MHz, 7 |
+| Link rate, sending / receiving | 173 / 173 | 585-867 / 390-433 | 585-867 / 520-650 |
+| Download, 1 connection, 64 KiB buffer | 80-84 | 108 | 32 |
+| Download, 1 connection, 1 MiB buffer | 106-116 | **204** | 30 |
+| Download, 4 connections | 101-117 | 176, with dropouts | 36 |
+| Upload, 1 connection | 136-137 | **290** | 34 |
+| Upload, 4 connections | 136 | 263 | 37 |
+| Upload, UDP | 145-146 | 130 | 50 |
+| Idle ping, 95% below | 2 ms | 2 ms | **104 ms** |
+
+- **The fix works:** the chip links at 80 MHz, and TCP is about twice as fast. (High)
+- **WPA3 is slow at 80 MHz,** although the link rate is just as high. WPA3 at 20 MHz wasn't measured, so it may have been slow
+  before too. The cause is open. (High for the measurement)
+- Download with 4 connections stalled for about a second near the start. Not explained yet.
+- Still open: a long download, sleep and wake at 80 MHz.
+
 ## 2026-12-27: diagnostic build
 
 Includes channels 149-165. Channel 100, router on Auto up to 80 MHz, PC on a cable, handheld, CPU 1020 MHz.
@@ -79,4 +101,4 @@ Still open:
 - What made the phone refuse the first WPA3 try, if it happens again.
 - The original driver on the same WPA3-only network. It should fail, which would complete the proof.
 - Local play, sleep for longer than a minute, and other routers.
-- The build with 80 MHz.
+- Why WPA3 is slow.
