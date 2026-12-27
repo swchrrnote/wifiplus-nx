@@ -3,17 +3,20 @@
 # Copyright (C) 2026 swchrrnote
 """Add WPA3 to a copy of the Switch's Wi-Fi module (wlan 20.3.0), on the PC.
 
-  py -3 wlan_patch.py main ../driver/build/subsdk0.elf output_folder [../chip/build/wpa3.elf]
+  py -3 wlan_patch.py [--channels-149] main ../driver/build/subsdk0.elf output_folder [../chip/build/wpa3.elf]
 
 "main" is the compressed file from your own console's wlan ExeFS. It is never changed. Two files are written:
 a patched "main" and our add-on module "subsdk0". Nothing is ever overwritten.
 The output contains Nintendo's and Cypress's code: never share or commit it.
 
+--channels-149 is off by default. It lets a console with factory code U1 see and join 5 GHz channels 149-165, which
+Nintendo does not declare for the EU OLED: using it is your own responsibility, see docs/components/channel_patch.md.
+
 The NSO file format is documented by Switchbrew. The chip code is by Bruno St John, see docs/credits.md.
 """
 import hashlib, os, struct, sys
 
-import chip_patch
+import channel_patch, chip_patch
 
 MODULE_ID = "f5c497999bf5524e86c76576a890a3066cc79e6f"
 SEGMENTS = [  # name, address, size, SHA-256
@@ -42,6 +45,10 @@ HOOKS = [
     (0x0E4620, "08ecff97", "call", "hook_wake_on_wlan", "choice of sleep mode"),
     (0x062DEC, "2d220094", "call", "hook_set_mode", "a mode is opened"),
     (0x1000C4, "4f1e0094", "call", "hook_firmware_loaded", "chip firmware was written"),
+]
+# Only with --channels-149: local play must never be hosted on the added channels.
+CHANNEL_HOOKS = [
+    (0x0EFE50, "b804ff97", "call", "hook_host_frequency", "no local play hosting on 5745 MHz and above"),
 ]
 ORIGINALS = {"hook_receive_eapol": "wlan_receive_eapol"}  # how entry hooks go on
 
@@ -160,7 +167,7 @@ def branch(site, target, link):
     return struct.pack("<I", (0x94000000 if link else 0x14000000) | offset >> 2 & 0x3FFFFFF)
 
 
-def patch_main(segments, driver, symbols, chip_elf):
+def patch_main(segments, driver, symbols, chip_elf, channels_149=False):
     """Returns (new segments, [(address, old, new, note)])."""
     try:
         code, chip_symbols = chip_patch.load_elf(chip_elf)
@@ -169,7 +176,7 @@ def patch_main(segments, driver, symbols, chip_elf):
     text, data = bytearray(segments[0][1]), bytearray(segments[2][1])
     changes = []
     driver_end = symbols["module_text_end"]
-    for site, original, kind, name, note in HOOKS:
+    for site, original, kind, name, note in HOOKS + (CHANNEL_HOOKS if channels_149 else []):
         if text[site:site + 4].hex() != original:
             raise Refused(f"unexpected instruction at {site:#x}")
         target = symbols[name]
@@ -189,17 +196,23 @@ def patch_main(segments, driver, symbols, chip_elf):
     ours = rodata[symbols["chip_code"] - ro_address:symbols["chip_code_end"] - ro_address]
     if ours != whole[FIRMWARE_SIZE:]:
         raise Refused("our module contains a different chip code. Build chip/ and then driver/ again")
+    if channels_149:
+        whole = channel_patch.patch(whole)  # after chip_patch, which insists on the stock image
     data[at:at + FIRMWARE_SIZE] = whole[:FIRMWARE_SIZE]
     for site, _, name, original in chip_patch.HOOKS:
         place = FIRMWARE + site - chip_patch.BASE
         new = whole[site - chip_patch.BASE:][:4].hex()
         changes.append((place, original, new, f"chip firmware {site:#x}: {name}"))
+    if channels_149:
+        for address, original, new, what in channel_patch.changed_bytes():
+            changes.append((FIRMWARE + address - channel_patch.BASE, original, new,
+                            f"chip firmware {address:#x}: channels 149-165, {what}"))
     return [(segments[0][0], bytes(text)), segments[1], (segments[2][0], bytes(data))], changes
 
 
 def check_changes(old, new, changes):
     """Raises unless the listed places are the only difference. Returns the number of changed bytes."""
-    allowed = {address + i for address, *_ in changes for i in range(4)}
+    allowed = {address + i for address, original, *_ in changes for i in range(len(original) // 2)}
     count = 0
     for (address, a), (address2, b) in zip(old, new):
         if address != address2 or len(a) != len(b):
@@ -229,7 +242,7 @@ def build_driver(driver, symbols, pair_id):
     return write_nso(header, segments, symbols["module_bss_end"] - symbols["module_data_end"], b"\0")
 
 
-def run(main_path, driver_path, chip_path, say=print):
+def run(main_path, driver_path, chip_path, say=print, channels_149=False):
     """Returns {"main": bytes, "subsdk0": bytes}. Raises Refused or ValueError if anything is not as expected."""
     raw = open(main_path, "rb").read()
     header, segments, zeroed = read_nso(raw)
@@ -243,7 +256,7 @@ def run(main_path, driver_path, chip_path, say=print):
     name_at, name_size = struct.unpack_from("<I", raw, 0x1C)[0], struct.unpack_from("<I", raw, 0x2C)[0]
 
     driver, symbols = load_driver(driver_path)
-    new, changes = patch_main(segments, driver, symbols, chip_path)
+    new, changes = patch_main(segments, driver, symbols, chip_path, channels_149)
     # The hooks in main lead to fixed places in one build of subsdk0. The same id in both lets the loader see a mix.
     pair_id = hashlib.sha256(b"".join(data for _, data in new + driver)).digest()[:PAIR_ID_SIZE]
     header = bytearray(header)
@@ -264,6 +277,10 @@ def run(main_path, driver_path, chip_path, say=print):
     for address, old, now, note in changes:
         say(f"{address:#08x}  {old} -> {now}  {note}")
     say(f"{len(changes)} places changed, {count} bytes. Nothing else in main changed.")
+    if channels_149:
+        say("Option --channels-149 is ON: a U1 console can use 5 GHz channels 149-165 at up to 7.5 dBm, but not host "
+            "local play there.\nNintendo does not declare these channels for the EU OLED. Using them is your own "
+            "responsibility and local rules apply.")
     return {"main": main, "subsdk0": subsdk0}
 
 
@@ -290,16 +307,19 @@ def write_files(folder, files):
 
 
 def main():
-    if len(sys.argv) not in (4, 5):
+    args = sys.argv[1:]
+    channels_149 = "--channels-149" in args
+    args = [a for a in args if a != "--channels-149"]
+    if len(args) not in (3, 4) or any(a.startswith("--") for a in args):
         sys.exit(__doc__)
-    folder = sys.argv[3]
-    chip = sys.argv[4] if len(sys.argv) == 5 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+    folder = args[2]
+    chip = args[3] if len(args) == 4 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                                                                "chip", "build", "wpa3.elf")
     try:
         for name in ("main", "subsdk0"):
             if os.path.lexists(os.path.join(folder, name)):
                 raise Refused(f"{name} already exists in {folder}")
-        files = run(sys.argv[1], sys.argv[2], chip)
+        files = run(args[0], args[1], chip, channels_149=channels_149)
         write_files(folder, files)
         for name, data in files.items():
             print(f"{name}: {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}")

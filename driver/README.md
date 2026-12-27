@@ -48,6 +48,17 @@ runs can crash `wlan`. Both carry the same 16-byte pair ID in their header (offs
 
 **Never share or commit the output.** It contains Nintendo's and Cypress's code.
 
+### Option: channels 149-165
+
+```sh
+py -3 tools/wlan_patch.py --channels-149 main driver/build/subsdk0.elf ../wlan_output
+```
+
+Off by default. A console with factory code `U1` can then see and join 5 GHz channels 149-165 at up to 7.5 dBm, but not
+host local play there. Nintendo does not declare these channels for the EU OLED: using them is your own responsibility,
+and local rules apply. Never run on a console. The channel lists of other factory codes do not change.
+Details: [channels 149-165](../docs/components/channel_patch.md).
+
 ## Every change to `main`
 
 | Address | Original | Leads to | Purpose |
@@ -65,10 +76,12 @@ runs can crash `wlan`. Both carry the same 16-byte pair ID in their header (offs
 | `0x62d80` | `bl 0x61040` | `hook_chip_event` | Events from the chip |
 | `0xe4620` | `bl 0xdf640` | `hook_wake_on_wlan` | Choice of sleep mode |
 | `0x1000c4` | `bl 0x107a00` | `hook_firmware_loaded` | Write our chip code after the firmware |
+| `0xefe50` | `bl 0xb1130` | `hook_host_frequency` | Only with `--channels-149`: no hosting from 5745 MHz |
 
 The two calls of the parser at `0x96070` and `0x961b0` stay as they are: they check clients while the console hosts a
 network. The other nine changes are the hooks in the chip firmware, patched in the copy inside `main`. They are listed
-in [WPA3 chip firmware](../docs/components/wpa3_chip.md).
+in [WPA3 chip firmware](../docs/components/wpa3_chip.md). With `--channels-149`, nine more bytes of the firmware change,
+listed in [channels 149-165](../docs/components/channel_patch.md#what-changes).
 
 ## Limits
 
@@ -84,7 +97,7 @@ py -3.12 driver/test/emulate.py main driver/build/subsdk0.elf chip/build/wpa3.el
 ```
 
 This runs the real, patched `wlan` code. Requests to the chip, memory allocation and some supplicant functions are
-replaced by simple versions.
+replaced by simple versions. The groups run in up to four processes.
 
 | Area | What |
 |---|---|
@@ -97,7 +110,8 @@ replaced by simple versions.
 | Events, key messages, sleep choice | Good, bad, late, early, unconfirmed and foreign ones |
 | With the chip code | The message goes to the real chip code, which connects to the simulated router |
 | Patch tool | Unknown or damaged input, pair ID, failed writes |
-| Deliberate faults | 19 faults, each noticed |
+| Channels 149-165 | Option off and on, firmware bytes, hosting, joining, scanning, the firmware's regulatory code |
+| Deliberate faults | 20 faults, each noticed |
 
 ## Not tested
 

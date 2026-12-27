@@ -5,15 +5,17 @@
 
   py -3.12 driver/test/emulate.py main driver/build/subsdk0.elf chip/build/wpa3.elf
 
-"main" is the compressed file from your own console. Needs the 'unicorn' package. Requests to the chip, memory
+"main" is the compressed file from your own console. Needs the 'unicorn' package. The tests run in up to four processes.
+It is patched twice, without and with --channels-149. Requests to the chip, memory
 allocation and a few supplicant functions are replaced by simple versions (see wlan.py). Where it matters, the same
 steps also run on the unpatched module and must give the same result.
 """
 import contextlib, hashlib, io, os, random, struct, sys, tempfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parents[2] / "tools")]
-import chip_patch, wlan_patch
+import channel_patch, channels, chip_patch, wlan_patch
 from unicorn import UcError
 from wlan import BASE, CHIP_RAM, CHIP_RAM_BASE, MAIN_SIZE, STACK, X, Wlan, sec_status, signed
 
@@ -41,6 +43,9 @@ WEP_KEY = bytes.fromhex("1122334455")
 # Where main calls the security details parser: the four station side places, and the two used while hosting
 PARSER_CALLS, HOSTED_CALLS = (0x2A68C, 0x2A768, 0x3E7A8, 0x34CB0), (0x96070, 0x961B0)
 NOT_READY = dict(ready=False)
+# The nine firmware bytes of --channels-149, as offsets in main
+CHANNEL_BYTES = [0x1D177D, 0x1D177E, 0x1D177F, 0x1D1BEC, 0x1D1BF1, 0x1D1BF6, 0x1D24FE, 0x1D2503, 0x1D2507]
+HOST_SITE = wlan_patch.CHANNEL_HOOKS[0][0]
 
 
 def model_wpa3_only(ie):
@@ -101,6 +106,18 @@ def model_scan(data):
     return bytes(out)
 
 
+def frequency(band, channel):
+    """What the original makes of a band number and a channel, written from its code at 0xb1130."""
+    if not channel:
+        return 0
+    kind = {2400: 0, 5000: 1, 6000: 2}.get(band, 4)
+    if channel <= 13 and kind in (0, 4):
+        return 2407 + 5 * channel
+    if kind in (1, 4) and 36 <= channel <= 165:
+        return 5000 + 5 * channel
+    return 5950 + 5 * channel if kind == 2 and channel <= 233 and channel % 2 else 0
+
+
 def damaged(rng, ie):
     """A random change: flipped bytes, a wrong length, cut short, or noise."""
     ie = bytearray(ie)
@@ -119,8 +136,9 @@ def damaged(rng, ie):
 
 
 class Tests:
-    def __init__(self, main, patched, subsdk0, chip_elf):
+    def __init__(self, main, patched, subsdk0, chip_elf, on):
         self.original, self.patched, self.subsdk0, self.chip_elf = main, patched, subsdk0, chip_elf
+        self.on = on  # (main, subsdk0) made with --channels-149
         _, segments, _ = wlan_patch.read_nso(main)
         at = wlan_patch.FIRMWARE - segments[2][0]
         self.firmware = segments[2][1][at:at + FIRMWARE_SIZE]
@@ -989,6 +1007,201 @@ class Tests:
         assert self.in_use(w) == 0 and self.extra(w, s, WPA2) == (0, 0, [])
         self.wpa3_join(w)
 
+    # ---- channels 149-165
+    def new_on(self):
+        w = Wlan(*self.on)
+        w.objects()
+        w.memory = w.download()
+        return w
+
+    def channels_off(self):
+        """Without the option nothing about channels is in main, and hosting goes where the original takes it."""
+        _, ours, _ = wlan_patch.read_nso(self.patched)
+        _, plain, _ = wlan_patch.read_nso(self.original)
+        text = [i for i, (a, b) in enumerate(zip(ours[0][1], plain[0][1])) if a != b]
+        assert set(text) <= {site + i for site, *_ in wlan_patch.HOOKS for i in range(4)}
+        assert ours[1][1] == plain[1][1]
+        code, symbols = chip_patch.load_elf(self.chip_elf)
+        want = chip_patch.patch(self.firmware, code, symbols)[:FIRMWARE_SIZE]
+        at = wlan_patch.FIRMWARE - plain[2][0]
+        assert ours[2][1] == plain[2][1][:at] + want + plain[2][1][at + FIRMWARE_SIZE:]
+        said = []
+        assert wlan_patch.run(self.main_path, self.driver_elf, self.chip_elf, say=said.append)["main"] == self.patched
+        assert not any("149-165" in line or "hook_host" in line for line in said)
+        assert self.host(self.new(), 5000, 149, 0) == self.host(self.stock(), 5000, 149, 0)
+        assert self.host(self.new(), 5000, 149, 0)[1][0][0] == 5745
+
+    def channels_patch(self):
+        """With the option: nine more firmware bytes and one more hook, both listed, and nothing else."""
+        _, off, _ = wlan_patch.read_nso(self.patched)
+        _, on, _ = wlan_patch.read_nso(self.on[0])
+        diff = [at + i for (at, a), (_, b) in zip(off, on) for i in range(len(a)) if a[i] != b[i]]
+        assert diff == [HOST_SITE + i for i in range(4)] + CHANNEL_BYTES, [hex(v) for v in diff]
+        assert on[0][1][HOST_SITE:HOST_SITE + 4] == wlan_patch.branch(HOST_SITE, self.symbols["hook_host_frequency"],
+                                                                      True)
+        said = []
+        files = wlan_patch.run(self.main_path, self.driver_elf, self.chip_elf, say=said.append, channels_149=True)
+        assert (files["main"], files["subsdk0"]) == self.on
+        assert any("--channels-149 is ON" in line for line in said)
+        listed = [line for line in said if "channels 149-165," in line or "hook_host_frequency" in line]
+        assert len(listed) == 8, listed  # seven runs of bytes and the hook
+
+        driver, symbols = wlan_patch.load_driver(self.driver_elf)
+        header, segments, zeroed = wlan_patch.read_nso(self.original)
+        new, changes = wlan_patch.patch_main(segments, driver, symbols, self.chip_elf, True)
+        wlan_patch.check_changes(segments, new, changes)
+        for i in [i for i, c in enumerate(changes) if "149-165" in c[3] or "host_frequency" in c[3]]:
+            try:
+                wlan_patch.check_changes(segments, new, changes[:i] + changes[i + 1:])
+                raise AssertionError(f"unlisted change not found: {changes[i]}")
+            except wlan_patch.Refused:
+                pass
+        for address, original, *_ in channel_patch.CHANGES:
+            for i in range(len(original) // 2):
+                changed = bytearray(self.firmware)
+                changed[address - channel_patch.BASE + i] ^= 0x80
+                try:
+                    channel_patch.patch(bytes(changed))
+                    raise AssertionError(f"unexpected byte accepted at {address + i:#x}")
+                except ValueError:
+                    pass
+        text = bytearray(segments[0][1])
+        text[HOST_SITE] ^= 1
+        try:
+            wlan_patch.patch_main([(0, bytes(text))] + segments[1:], driver, symbols, self.chip_elf, True)
+            raise AssertionError("unexpected instruction accepted")
+        except wlan_patch.Refused:
+            pass
+        with tempfile.TemporaryDirectory() as top:
+            for n, args in enumerate((["--channels-149", self.main_path, self.driver_elf],
+                                      [self.main_path, self.driver_elf])):
+                out = os.path.join(top, f"out{n}")
+                extra = [] if n == 0 else ["--channels-149"]  # the option may stand anywhere
+                assert self.tool(*args, out, self.chip_elf, *extra) is None
+                assert Path(out, "main").read_bytes() == self.on[0]
+            out = os.path.join(top, "typo")
+            assert self.tool("--channels149", self.main_path, self.driver_elf, out) and not os.path.exists(out)
+
+    def channels_load(self):
+        """With the option, the chip gets the output of chip_patch and then channel_patch, byte for byte."""
+        code, symbols = chip_patch.load_elf(self.chip_elf)
+        want = channel_patch.patch(chip_patch.patch(self.firmware, code, symbols))
+        memory = self.new_on().memory
+        assert memory[:len(want)] == want and set(memory[len(want):]) == {0xEE}
+
+    def host(self, w, band, channel, mode, result=0):
+        """Calls the function that starts hosting. Returns (its result, [(frequency, settings)] handed on)."""
+        calls = []
+
+        def softap(context, settings):
+            data = w.r(settings, 132)
+            calls.append((struct.unpack_from("<I", data, 112)[0], data))
+            return result
+        w.stub(0xB0350, lambda: 0)  # logging
+        w.stub(0x167C0, softap)
+        params = w.alloc(0x84, b"<")
+        w.w(params, struct.pack("<HHIB", band, channel, 2437, 1))
+        w.w32(params + 12, mode)
+        w.w(params + 0x5C, bytes([len(SSID)]) + SSID)
+        w.next = params + 0x100  # the same addresses in every module
+        return w.call(0xEFD10, 0, params) & 0xFFFFFFFF, calls
+
+    def channels_host(self):
+        """With the option, hosting from 5745 MHz on is refused. Everything else there is as in the original."""
+        w, s = self.new_on(), self.stock()
+        numbers = [0, 1, 6, 11, 13, 14, 36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132,
+                   136, 140, 144, 148, 149, 153, 157, 161, 165, 166, 169, 177, 233, 0xFFFF]
+        refused = set()
+        for band in (2400, 5000, 6000, 0, 5001, 1):
+            for channel in numbers:
+                for mode in (10, 8, 0, 5):
+                    case = band, channel, mode
+                    plain, ours = self.host(s, *case), self.host(w, *case)
+                    asked = mode in (10, 8, 0) and band and channel
+                    if asked and frequency(band, channel) >= 5745:
+                        assert plain[1][0][0] == frequency(band, channel), case
+                        assert ours == (0, []), (case, ours[0])
+                        refused.add((band, channel))
+                    else:
+                        assert ours == plain, case
+                        assert not asked or plain[1][0][0] == frequency(band, channel), case
+        for channel in channels.NEW20:
+            assert (5000, channel) in refused
+            assert self.host(s, 5000, channel, 0)[0] == 1, "the original would have started hosting"
+        assert not [c for c in refused if c[0] == 2400 or c[0] == 5000 and c[1] <= 144]
+        for case in ((2400, 6, 10), (5000, 36, 8), (5000, 140, 0), (5000, 149, 5)):
+            assert self.host(w, *case, result=-1) == self.host(s, *case, result=-1), case
+
+    def channels_host_caller(self):
+        """What the request for a new network gets back, through the original's handler of that request."""
+        results = {}
+        for channel in (36, 149, 0):
+            for name, w in (("stock", self.stock()), ("on", self.new_on())):
+                calls = []
+                w.stub(0xB0350, lambda: 0)
+                w.stub(0x167C0, lambda context, settings: calls.append(1))
+                for address in (0xEDF04, 0xE85DC, 0xEF89C, 0xE9AA0):
+                    w.stub(address, lambda: 0)
+                state, request, params = w.alloc(0x1000), w.alloc(0x100), w.alloc(0x100)
+                w.w32(state + 0x318, 4)
+                w.w32(state + 0x31C, 1)
+                w.w64(request + 8, params)
+                w.w(params, struct.pack("<HH", 5000, channel))  # security mode 0
+                failed = w.call(0xE2B8C, state, request) & 0xFF
+                results[channel, name] = (failed, w.r32(request + 0x40), w.r32(state + 0x318), w.r32(state + 0x31C),
+                                          len(calls))
+        started, refusal = (0, 0, 4, 4, 1), (1, 0xE46B, 10, 0, 0)
+        assert results[36, "on"] == results[36, "stock"] == results[149, "stock"] == started, results
+        # as when the original refuses a 5 GHz network without a channel
+        assert results[149, "on"] == results[0, "on"] == results[0, "stock"] == refusal, results
+
+    def channels_join_scan(self):
+        """Joining and scanning on 149-165 hand on the same as in the original."""
+        w, s = self.new_on(), self.stock()
+
+        def join(x, channel, security):
+            calls = []
+            x.stub(0xB0350, lambda: 0)
+            x.stub(0x15550, lambda context, settings: calls.append(x.r(settings, 0x88)))
+            params = x.alloc(0x100)
+            x.w(params, bytes([len(SSID)]) + SSID)
+            x.w(params + 0x28, struct.pack("<HH", 5000, channel))
+            x.w32(params + 0x30, security)
+            x.next = params + 0x200
+            return x.call(0xEFAF0, 0, params) & 0xFFFFFFFF, calls
+
+        def scan(x, numbers):
+            calls = []
+            x.stub(0xB0350, lambda: 0)
+            x.stub(0x18090, lambda: 0)
+            x.stub(0x177C0, lambda context, dwell, count, list_, a, b: calls.append(x.r(list_, 4 * count)))
+            params = x.alloc(0x100)
+            x.w(params, b"".join(struct.pack("<HH", 5000, c) for c in numbers))
+            x.w(params + 0x98, bytes([len(numbers)]))
+            x.next = params + 0x200
+            return x.call(0xEF950, x.alloc(8), params, 0, 0, 0) & 0xFFFFFFFF, calls
+        for channel in [36, 100] + channels.NEW20:
+            for security in (0, 1, 7, 8, 10):
+                got = join(w, channel, security)
+                assert got == join(s, channel, security), (channel, security)
+                assert got[0] == 1 and struct.unpack_from("<I", got[1][0], 0x7C)[0] == 5000 + 5 * channel
+        numbers = [36, 100] + channels.NEW20
+        got = scan(w, numbers)
+        assert got == scan(s, numbers)
+        assert list(struct.unpack(f"<{len(numbers)}I", got[1][0])) == [5000 + 5 * c for c in numbers]
+
+    def channels_profiles(self):
+        """The firmware's own regulatory code, on what each build writes into the chip."""
+        _, segments, _ = wlan_patch.read_nso(self.original)
+        table = segments[1][1][0x137E30 - segments[1][0]:][:19 * 16]
+        countries = {}
+        for code, name, rev in struct.iter_unpack("<4s4si4x", table):
+            countries[code.rstrip(b"\0").decode()] = (name.rstrip(b"\0").decode(), rev)
+        countries = {code: countries[code] for code in ("U0", "U1", "U2", "U4")}
+        assert countries["U1"] == ("JP", 928), countries
+        off, on = self.new().memory, self.new_on().memory
+        channels.check(off[:FIRMWARE_SIZE], on[:FIRMWARE_SIZE], countries)
+
     LIST = [
         ("Patch tool: refuses unknown or damaged input", "patch_tool"),
         ("Patch tool: pair id in both files", "pair_id"),
@@ -1020,6 +1233,13 @@ class Tests:
         ("Chip restarted", "reload"),
         ("Together with the chip code and the simulated router", "with_chip"),
         ("Stack use", "stack"),
+        ("Channels 149-165 off: nothing new in main", "channels_off"),
+        ("Channels on: nine firmware bytes and one hook, listed and checked", "channels_patch"),
+        ("Channels on: firmware loading, byte for byte", "channels_load"),
+        ("Channels on: no hosting from 5745 MHz, all else as the original", "channels_host"),
+        ("Channels on: what the caller of a refused hosting gets", "channels_host_caller"),
+        ("Channels on: joining and scanning on 149-165", "channels_join_scan"),
+        ("Channels on: the firmware's regulatory code, per factory code", "channels_profiles"),
     ]
 
     def run(self, name):
@@ -1052,6 +1272,12 @@ def breaks(t, symbols):
     def without(site):
         return main_change(site, bytes.fromhex(next(h[1] for h in wlan_patch.HOOKS if h[0] == site)))
 
+    def host_hook_missing():
+        header, segments, zeroed = wlan_patch.read_nso(t.on[0])
+        text = bytearray(segments[0][1])
+        text[HOST_SITE:HOST_SITE + 4] = bytes.fromhex(wlan_patch.CHANNEL_HOOKS[0][1])
+        return dict(on=(wlan_patch.write_nso(header, [(0, bytes(text))] + segments[1:], zeroed, b"wlan\0"), t.on[1]))
+
     hosted = main_change(0x96070, wlan_patch.branch(0x96070, symbols["hook_parse_rsn"], True))
     text = wlan_patch.read_nso(t.subsdk0)[1][0][1]
     begin = symbols["send_plan"] - MAIN_SIZE
@@ -1081,32 +1307,81 @@ def breaks(t, symbols):
         ("connect hook returns at once", "stock_joins",
          ours_change(symbols["hook_associate"], bytes.fromhex("c0035fd6"))),
         ("password not wiped", "joins", ours_change(wipe, bytes.fromhex("1f2003d5"))),
+        ("hosting hook missing", "channels_host", host_hook_missing()),
     ]:
-        copy = Tests(t.original, change.get("patched", t.patched), change.get("subsdk0", t.subsdk0), t.chip_elf)
-        copy.symbols = symbols
+        copy = Tests(t.original, change.get("patched", t.patched), change.get("subsdk0", t.subsdk0), t.chip_elf,
+                     change.get("on", t.on))
+        copy.symbols, copy.main_path, copy.driver_elf = symbols, t.main_path, t.driver_elf
         yield what, test, copy
+
+
+def build(paths, files, on):
+    """The tests object of one process. Every process makes its own: emulators can't be passed on."""
+    main_path, driver_elf, chip_elf = paths
+    t = Tests(Path(main_path).read_bytes(), files["main"], files["subsdk0"], chip_elf, (on["main"], on["subsdk0"]))
+    t.main_path, t.driver_elf = main_path, driver_elf
+    _, t.symbols = wlan_patch.load_driver(driver_elf)
+    return t
+
+
+def start_worker(*args):
+    global worker, faults
+    worker = build(*args)
+    faults = None
+
+
+def run_test(name):
+    """Returns (why it failed or None, stack depths)."""
+    worker.deepest = {}
+    return worker.run(name), worker.deepest
+
+
+def run_fault(index):
+    global faults
+    faults = faults or list(breaks(worker, worker.symbols))
+    _, name, copy = faults[index]
+    return copy.run(name)
+
+
+def outcome(future):
+    """The result of a job, or what went wrong with the job itself."""
+    try:
+        return True, future.result()
+    except Exception as e:  # anything unexpected must count as a failure, not end the run silently
+        return False, f"{type(e).__name__}: {e}"
 
 
 def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
-    files = wlan_patch.run(sys.argv[1], sys.argv[2], sys.argv[3], say=lambda *_: None)
-    t = Tests(open(sys.argv[1], "rb").read(), files["main"], files["subsdk0"], sys.argv[3])
-    t.main_path, t.driver_elf = sys.argv[1], sys.argv[2]
-    _, t.symbols = wlan_patch.load_driver(sys.argv[2])
-    failed, passed = 0, set()
-    for title, name in t.LIST:
-        problem = t.run(name)
-        failed += problem is not None
-        if problem is None:
-            passed.add(name)
-        print("ok  " if problem is None else "FAIL", title, *(["-", problem] if problem else []), flush=True)
-    for what, name, copy in breaks(t, t.symbols):
-        assert name in [n for _, n in t.LIST]
-        problem = copy.run(name) if name in passed else None  # only counts if it passes without the fault
-        failed += problem is None
-        print("ok  " if problem else "FAIL", f"Noticed: {what}" if problem else f"NOT NOTICED: {what}", flush=True)
-    print("deepest stack use, patched / original:", ", ".join(f"{k} {a} / {b}" for k, (a, b) in t.deepest.items()))
+    paths = sys.argv[1:]
+    files = wlan_patch.run(*paths, say=lambda *_: None)
+    on = wlan_patch.run(*paths, say=lambda *_: None, channels_149=True)
+    t = build(paths, files, on)
+    failed, passed, deepest = 0, set(), {}
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1), initializer=start_worker,
+                             initargs=(paths, files, on)) as pool:
+        jobs = [(title, name, pool.submit(run_test, name)) for title, name in t.LIST]
+        for title, name, job in jobs:
+            ran, result = outcome(job)
+            problem = result[0] if ran else result
+            deepest.update(result[1] if ran else {})
+            failed += problem is not None
+            if problem is None:
+                passed.add(name)
+            print("ok  " if problem is None else "FAIL", title, *(["-", problem] if problem else []), flush=True)
+        faults = [(what, name) for what, name, _ in breaks(t, t.symbols)]
+        assert all(name in [n for _, n in t.LIST] for _, name in faults)
+        # A fault only counts if its test passes without it.
+        jobs = [(what, pool.submit(run_fault, i) if name in passed else None)
+                for i, (what, name) in enumerate(faults)]
+        for what, job in jobs:
+            ran, problem = outcome(job) if job else (True, None)
+            noticed = ran and bool(problem)
+            failed += not noticed
+            print("ok  " if noticed else "FAIL", f"Noticed: {what}" if noticed else f"NOT NOTICED: {what}",
+                  *([] if ran else ["-", problem]), flush=True)
+    print("deepest stack use, patched / original:", ", ".join(f"{k} {a} / {b}" for k, (a, b) in deepest.items()))
     sys.exit(f"{failed} failed" if failed else 0)
 
 

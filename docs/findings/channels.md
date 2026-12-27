@@ -50,8 +50,9 @@ Some phones host 5 GHz hotspots on channel 149. A `U1` console can't see them.
 - Using the `US` profile instead would lose 120-128.
 - **Not declared:** Nintendo's EU leaflet for the OLED doesn't cover these channels, so this can only be an option that is off
   by default.
-- **Local play:** the console must not host there. The driver uses the channel that Horizon asks for, so a guard is needed.
-- Not built into the patch tool yet, and never tried on a console.
+- **Local play:** the console must not host there. The driver uses the channel that Horizon asks for, so the option also
+  blocks hosting on these channels.
+- Built as an option of the patch tool, see [channels 149-165](../components/channel_patch.md). Never tried on a console.
 
 ## Radar channels
 

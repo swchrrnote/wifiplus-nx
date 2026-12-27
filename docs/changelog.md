@@ -6,6 +6,8 @@
 - **WPA3 emulator test**: the chip code [passes all 13 tests](components/wpa3_test.md) against a simulated router.
 - **WPA3 driver module**: first version, with the [patch tool](../driver/README.md) for `wlan`. Passes its emulator tests,
   reviewed twice. Not run on a console yet.
+- **channel_patch**: optional [channels 149-165](components/channel_patch.md) for `U1` consoles, off by default. Not run on a
+  console yet.
 - [WPA3 research](findings/wpa3.md): Horizon knows WPA3, but its driver never starts such a connection.
 - [WPA3 and sleep](findings/wpa3_and_sleep.md): a WPA3-only build is about 13 KB and needs nothing removed.
 - Found why a European OLED can't see channels 149-165: its code `U1` selects a Japanese profile. See

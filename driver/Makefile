@@ -20,7 +20,7 @@ LDFLAGS := $(FLAGS) -static -T subsdk0.ld -Wl,--build-id=none,--gc-sections,--fa
            -Wl,-Map,$(BUILD)/subsdk0.map
 
 HOOKS := hook_parse_rsn hook_scan_copy hook_associate hook_before_join hook_chip_event hook_firmware_loaded \
-         hook_receive_eapol hook_wake_on_wlan hook_set_mode
+         hook_receive_eapol hook_wake_on_wlan hook_set_mode hook_host_frequency
 comma := ,
 OBJS  := $(addprefix $(BUILD)/,start.S.o rsn.c.o driver.c.o)
 

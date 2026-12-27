@@ -22,6 +22,8 @@ wlan_iovar_set        = 0x6fe10;
 wlan_iovar_set_int    = 0x6fff0;
 wlan_wake_on_wlan     = 0xdf640;
 wlan_firmware_failed  = 0xffdc0; /* inside the firmware loader: makes it return -1 */
+wlan_channel_frequency = 0xb1130;
+wlan_hosting_refused  = 0xefe68; /* inside the function that starts hosting: makes it return 0 */
 wlan_free             = 0x107a00;
 wlan_memcpy           = 0x117dc0;
 
@@ -31,7 +33,7 @@ SECTIONS
 {
     . = MAIN_SIZE;
     module_text = .;
-    .text : { KEEP(*(.text.start)) *(.text .text.*) } :text
+    .text : { KEEP(*(.text.start)) *(.text .text.*) KEEP(*(.text_host)) } :text
     module_text_end = .;
 
     . = ALIGN(0x1000);

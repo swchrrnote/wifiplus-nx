@@ -41,6 +41,25 @@ wlan_receive_eapol:
     stp x29, x30, [sp, #-48]!
     b wlan_receive_eapol_2
 
+/* Replaces `bl wlan_channel_frequency` in the function that starts hosting, only with wlan_patch.py --channels-149.
+ * From 5745 MHz (channel 149) on, it leaves through that function's own "not started" exit instead of returning. The
+ * function's frame is still on the stack then, and the exit restores everything from it. Its own section, so that it
+ * goes to the end of the code and moves nothing else. */
+.section .text_host, "ax", %progbits
+.global hook_host_frequency
+.type hook_host_frequency, %function
+hook_host_frequency:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    bl wlan_channel_frequency
+    ldp x29, x30, [sp], #16
+    mov w1, #5745
+    cmp w0, w1
+    b.lo 1f
+    b wlan_hosting_refused
+1:  ret
+.size hook_host_frequency, . - hook_host_frequency
+
 .section .rodata.start, "a", %progbits
     .word 0, module_name_end - module_name /* debuggers read the module's name here */
 module_name:
