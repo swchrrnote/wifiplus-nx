@@ -16,7 +16,12 @@ SITE, AFTER, DATA_SIZE = 0xE5C1C, 0xE5C28, 0x2C
 SETTINGS = {"chanspec": 0xE06A, "vhtmode": 1, "nmode": 1, "ampdu_ba_wsize": 64, "ampdu_mpdu": 0xFFFFFFFF, "amsdu": 1}
 STATION = bytes(range(1, 181))
 ADDRESS = bytes.fromhex("06aabbccddee")
-PAGES, WPA_AUTH = 7, 0x80
+PAGES, WPA_AUTH = 8, 0x80
+COUNTERS = ("txampdu", "txmpdu", "rxampdu", "rxmpdu", "txaddbareq", "rxaddbaresp", "rxaddbareq", "txaddbaresp", "noba")
+# Text as Broadcom's "dump ampdu" gives it, with names that only contain the ones we look for.
+DUMP = (b"AMPDU Tx counters:\ntxampdu 120 txmpdu 1500 txmpduperampdu 13 noba 7 (06:aa:bb:cc:dd:ee)\n"
+        b"txaddbareq 4 rxaddbaresp 3 AMPDU Rx counters:\nrxampdu 400 rxmpdu 9000 rxaddbareq 2 txaddbaresp 1\n\0")
+COUNTS = (120, 1500, 400, 9000, 4, 3, 2, 1, 7)
 
 
 class Console:
@@ -26,6 +31,7 @@ class Console:
         self.w = w = Wlan(files["main"], files.get("subsdk0"))
         w.objects(ifidx)
         self.ifidx, self.fail, self.reads = ifidx, {}, []
+        self.dump = DUMP
         self.status, self.wpa_auth = sec_status(), WPA_AUTH  # what the chip says about WPA3
         self.glue, self.message, self.data = w.alloc(0x1000), w.alloc(0x50), w.alloc(DATA_SIZE + 16, b"\xEE")
         w.w64(self.message + 8, self.data)
@@ -69,14 +75,17 @@ class Console:
 
     def get_with(self, wl, name, arg, arg_len, buf, n, ifidx):
         name = self.w.text(name)
-        assert (wl, ifidx & 0xFFFFFFFF, n) == (self.w.wl, self.ifidx, 512)
+        assert (wl, ifidx & 0xFFFFFFFF, n) == (self.w.wl, self.ifidx, 1500 if name == "dump" else 512)
         self.reads.append(name)
         arg = self.w.r(arg, arg_len)
-        assert arg == {"bw_cap": struct.pack("<I", 1), "sta_info": ADDRESS}[name]
+        assert arg == {"bw_cap": struct.pack("<I", 1), "sta_info": ADDRESS, "dump": b"ampdu\0"}[name]
+        if name == "dump":
+            assert self.w.r(buf, n) == bytes(n), "leftovers that could be read as text"
         self.w.w(buf, name.encode() + b"\0" + arg)  # wlan writes the request there first
         if name in self.fail:
             return self.fail[name]
-        self.w.w(buf, struct.pack("<I", 7) if name == "bw_cap" else STATION.ljust(512, b"\x77"))
+        self.w.w(buf, self.dump if name == "dump" else
+                 struct.pack("<I", 7) if name == "bw_cap" else STATION.ljust(512, b"\x77"))
 
     def ioctl(self, wl, command, buf, n, write, ifidx):
         if self.opening:
@@ -100,15 +109,40 @@ class Console:
         return w.r32(self.message + 0x40), reply
 
 
-def report(c, first_failed=0, no_station=0, no_security=0):
+def report(c, first_failed=0, no_station=0, no_security=0, no_count=0):
     pages = []
     for page in range(PAGES):
         result, reply = c.ask()
         magic, number, count, failed = struct.unpack_from("<IBBH", reply)
         assert (result, magic, number, count) == (0, 0x314C584E, page, PAGES), (result, reply.hex())
-        assert failed == (first_failed if page == 0 else no_security if page == PAGES - 1 else no_station), (page, failed)
+        assert failed == {0: first_failed, 6: no_security, 7: no_count}.get(page, no_station), (page, failed)
         pages.append(reply[8:])
-    return struct.unpack("<9I", pages[0]), b"".join(pages[1:-1]), pages[-1]
+    return struct.unpack("<9I", pages[0]), b"".join(pages[1:-2]), pages[-2], struct.unpack("<9I", pages[-1])
+
+
+def counting(c):
+    """The counters in odd texts: only whole names followed by a whole number count."""
+    cut = b"txampdu 5 ".ljust(1500 - len(b"txmpdu 66"), b".") + b"txmpdu 66"  # fills the buffer, no zero at its end
+    for text, want in (
+            (DUMP.replace(b"rxmpdu 9000", b"").replace(b"noba 7", b""), {n: v for n, v in zip(COUNTERS, COUNTS)
+                                                                        if n not in ("rxmpdu", "noba")}),
+            (b"atxampdu 1 txampdu_x 2 txampduperampdu 3 txampdu: 4 txampdu 5 txmpdu=6\0", {"txampdu": 4, "txmpdu": 6}),
+            (b"txampdu 12abc txmpdu -1 rxampdu x rxmpdu 4294967297 noba", {"rxmpdu": 1}),
+            (b"txampdu 1\0 txmpdu 2", {"txampdu": 1}),
+            (cut, {"txampdu": 5})):
+        c.dump = text
+        missing = sum(1 << i for i, n in enumerate(COUNTERS) if n not in want)
+        assert report(c, no_count=missing)[3] == tuple(want.get(n, 0) for n in COUNTERS), text[:40]
+    # None of the four main ones: the result and the first words of the text, but nothing that could be an address.
+    for text, hint in ((b"\0", b""), (b"AMPDU Tx counters:\ntxa 1 txm 2 and much more text\0", b"AMPDU Tx counters: txa 1 txm 2 a"),
+                       (b"sta 06:aa:bb:cc:dd:ee txa 1\0", b"sta "), (b"\x01\x7ftx: 5 a:b\0", b"  tx: 5 "),
+                       (b"sta 06-aa-bb-cc-dd-ee\0", b"sta "), (b"mac 06aabbccddee\0", b"mac "),
+                       (b"txaddbareq 4 noba 7\0", b"txaddbareq 4 noba 7"), (b"x" * 1500, b"x" * 32),
+                       (b"a name that is 30 letters long 06:aa:bb:cc:dd:ee\0", b"a name that is 30 letters long ")):
+        c.dump = text
+        got = report(c, no_count=0x81FF)[3]
+        assert got[0] == 0 and struct.pack("<8I", *got[1:]).rstrip(b"\0") == hint, (text, struct.pack("<8I", *got[1:]))
+    c.dump = DUMP
 
 
 def chip_status(main_path, chip_elf):
@@ -142,7 +176,8 @@ def test(files, stock, chip=()):
         a, b = c.open_mode(), Console(stock, ifidx).open_mode()
         assert a == b, "opening a mode must send the same as the original"
         for _ in range(2):  # twice: the pages start again
-            values, station, security = report(c)
+            values, station, security, counts = report(c)
+            assert counts == COUNTS, counts
             assert security == c.status + struct.pack("<I", WPA_AUTH), security.hex()
             assert values == (*SETTINGS.values(), 7, 1733, 2), values
             assert station == STATION[:16] + bytes(6) + STATION[22:], "rates, without the router's address"
@@ -162,6 +197,10 @@ def test(files, stock, chip=()):
         for bit, name in enumerate([*SETTINGS, "bw_cap", 12, 85]):  # each value can fail alone
             c.fail = {name: -23}
             report(c, first_failed=1 << bit)
+        c.fail = {"dump": -23}
+        assert report(c, no_count=0x81FF)[3] == (2**32 - 23,) + (0,) * 8
+        c.fail = {}
+        counting(c)
         c.fail = {"sta_info": -23}
         assert report(c, no_station=1)[1] == bytes(180), "leftovers sent after a failed request"
         for name, missing, want in (("switch_sec_cfg", 1, bytes(32) + struct.pack("<I", WPA_AUTH)),
@@ -201,7 +240,7 @@ def main():
     assert ADDRESS not in secured and b"correct" not in secured
     print("ok   Real chip code: WPA3 and keyed after the handshake, neither after clear")
     test(diag, stock, chip)
-    print("ok   Command 120: values, security, privacy, failures, and as the original when not connected")
+    print("ok   Command 120: values, security, counters, privacy, failures, and as the original when not connected")
     try:
         test(normal, stock)
     except AssertionError:

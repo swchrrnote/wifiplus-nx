@@ -9,7 +9,7 @@
 
 #define WIFI_REPLY 0x2c   // bytes in one reply
 #define WIFI_PAGE 36      // data bytes in one reply
-#define WIFI_PAGES 7      // older diagnostic builds send 6: the same without the security page
+#define WIFI_PAGES 8      // older diagnostic builds send 6 or 7: the same without the last one or two
 #define WIFI_STATION_PAGES 5
 #define WIFI_STATION (WIFI_STATION_PAGES * WIFI_PAGE)
 #define WIFI_STATUS 32    // bytes of struct switch_a3_sec_status (chip/a3/sec_wire.h), first on the security page
@@ -17,6 +17,9 @@
 
 enum { WIFI_CHANSPEC, WIFI_VHTMODE, WIFI_NMODE, WIFI_BA_WSIZE, WIFI_AMPDU_MPDU, WIFI_AMSDU, WIFI_BW_CAP, WIFI_RATE, WIFI_PM,
        WIFI_VALUES };
+// The chip's A-MPDU counters, on the last page. An A-MPDU is one transmission carrying several packets (MPDUs).
+enum { WIFI_TXAMPDU, WIFI_TXMPDU, WIFI_RXAMPDU, WIFI_RXMPDU, WIFI_TXADDBAREQ, WIFI_RXADDBARESP, WIFI_RXADDBAREQ,
+       WIFI_TXADDBARESP, WIFI_NOBA, WIFI_COUNTERS };
 
 typedef struct {
     uint32_t value[WIFI_VALUES];
@@ -25,7 +28,11 @@ typedef struct {
     size_t sta_len;             // 0 if there is none
     uint8_t sec[WIFI_PAGE];     // the chip's WPA3 status, then its wpa_auth setting
     uint8_t sec_missing;        // bit 0: no status, bit 1: no wpa_auth
+    uint32_t count[WIFI_COUNTERS];
+    uint16_t count_missing;     // bit n: count[n] is missing. WIFI_COUNT_HINT: see wifi_text
 } Wifi;
+
+#define WIFI_COUNT_HINT 0x8000 // count holds the chip's result and the start of its text instead
 
 typedef enum { WIFI_SEC_UNKNOWN, WIFI_SEC_NOT_WPA3, WIFI_SEC_WPA3 } WifiSecurity;
 

@@ -6,6 +6,7 @@
   py -3 speedtest.py --label ch36-80mhz            find the Switch automatically
   py -3 speedtest.py 192.168.1.50 --label lan      or give the address it shows
 
+All tests are run in 3 rounds (--runs), and the results are the middle run of each.
 Standard library only. All connections go out from the PC, so no firewall rule is needed.
 """
 import argparse, ipaddress, json, re, socket, statistics, struct, subprocess, sys, threading, time
@@ -270,12 +271,90 @@ def ping(ctl, count, gap):
             "max_ms": round(times[-1], 2), "lost": count - len(times)}
 
 
-def link_note(link):
+def packed(before, after, way):
+    """Average packets per A-MPDU in one direction between two LINK replies. 0 if there were no A-MPDUs, None if the
+    counters are missing or were reset."""
+    keys = (f"{way}ampdu", f"{way}mpdu")
+    if any(k not in before or k not in after for k in keys):
+        return None
+    ampdus, mpdus = ((after[k] - before[k]) % 2 ** 32 for k in keys)  # the chip's counters are 32 bit and wrap
+    if max(ampdus, mpdus) >= 2 ** 31:  # went backwards: the chip started counting again
+        return None
+    return mpdus / ampdus if ampdus else 0
+
+
+def main_way(name):
+    return "tx" if "_up" in name else "rx"  # the direction the data goes, seen from the Switch
+
+
+def packed_note(name, per):
+    """per: {"tx": packets per A-MPDU, "rx": ...}, as packed() gives them."""
+    if per.get(main_way(name)) is None:
+        return ""
+    if not per[main_way(name)]:
+        return "not packed"
+    return "packed " + " / ".join(f"{per[way]:.1f} {way}" if per.get(way) else f"- {way}" for way in ("tx", "rx"))
+
+
+def middle(runs, key):
+    """The run with the median of `key`; of an even number, the lower of the two middle ones."""
+    good = sorted((r for r in runs if key in r), key=lambda r: r[key])
+    return good[(len(good) - 1) // 2] if good else None
+
+
+def median_run(runs):
+    return middle(runs, "mbps") or middle(runs, "median_ms") or runs[-1]
+
+
+def stalls(result):
+    """Half-second samples far below the rest. The first and the last are ramp-up and a part of an interval."""
+    samples = result.get("samples", [])[1:-1]
+    if not samples:
+        return 0
+    low = max(statistics.median(samples), result.get("mbps", 0)) / 4
+    return sum(x < low for x in samples)
+
+
+def summary(rounds):
+    """One line per test over all rounds, then the tests whose speed dropped now and then."""
+    lines, stalled = ["Summary, median of the rounds (lowest to highest):"], []
+    for name in dict.fromkeys(n for tests in rounds for n in tests):
+        runs = [tests[name] for tests in rounds if name in tests]
+        mid = median_run(runs)
+        if "mbps" in mid:
+            good = [r for r in runs if "mbps" in r]
+            speeds = [r["mbps"] for r in good]
+            text = f"{mid['mbps']:.1f} Mbit/s  ({min(speeds):.1f} to {max(speeds):.1f})"
+            per = {}
+            for way in ("tx", "rx"):
+                values = [r["packed"][way] for r in good if r.get("packed", {}).get(way) is not None]
+                per[way] = statistics.median(values) if values else None
+            note = packed_note(name, per)
+            text += f"  {note}" if note else ""
+        elif "median_ms" in mid:
+            good = [r for r in runs if "median_ms" in r]
+            text = (f"{mid['median_ms']} ms median, worst p95 {max(r['p95_ms'] for r in good)} ms, "
+                    f"worst {max(r['max_ms'] for r in good)} ms, {sum(r['lost'] for r in runs if 'lost' in r)} lost")
+        else:
+            good, text = [], mid.get("error", "no replies")
+        if good and len(good) < len(runs):
+            text += f"  [{len(runs) - len(good)} of {len(runs)} runs failed]"
+        lines.append(f"  {name:<27}{text}")
+        found = [f"{stalls(t[name])} in round {i}" for i, t in enumerate(rounds, 1) if name in t and stalls(t[name])]
+        if found:
+            stalled.append(f"  {name:<27}{', '.join(found)}")
+    if stalled:
+        lines += ["Stalls (half-second samples below a quarter of the run's median):", *stalled]
+    return lines
+
+
+def link_note(link, packing=""):
     """The measured width and link rates, for the end of a result line."""
     if "mhz" not in link:
         return ""
     rates = [f"{name} {link[key]:.1f}" for name, key in (("tx", "tx_mbps"), ("rx", "rx_mbps")) if key in link]
     rates = f", {', '.join(rates)} Mbit/s" if rates else ""
+    rates += f", {packing}" if packing else ""
     return f"  [{link['mhz']} MHz{rates}]"
 
 
@@ -338,10 +417,13 @@ def main():
     ap.add_argument("ip", nargs="?", help="address shown on the Switch")
     ap.add_argument("--label", default="run", help="what this run is, e.g. ch36-80mhz or docked-lan")
     ap.add_argument("--secs", type=int, default=6, help="seconds per TCP test (default 6)")
+    ap.add_argument("--runs", type=int, default=3, help="rounds of all tests, 1 to 10 (default 3)")
     ap.add_argument("--out", type=Path, default=RESULTS, help="results folder")
     args = ap.parse_args()
     if not 4 <= args.secs <= 60:
         ap.error("--secs must be 4 to 60")
+    if not 1 <= args.runs <= 10:
+        ap.error("--runs must be 1 to 10")
     ip = args.ip or discover()
     if not ip:
         sys.exit("Switch not found. Is the app open? Try again with the address it shows.")
@@ -366,55 +448,88 @@ def main():
         print("WARNING: this PC is reaching the Switch over Wi-Fi, which will lower the results. Use a cable.")
 
     big = 4 << 20
+    tcp = args.secs + 1  # seconds each takes, for the estimate
     tests = [
-        ("ping_fast", lambda: ping(ctl, 100, 0.02)),
-        ("ping_idle", lambda: ping(ctl, 12, 0.3)),
-        ("tcp_down_1_default_buffer", lambda: tcp_down(ctl, 1, args.secs, 0)),
-        ("tcp_down_1", lambda: tcp_down(ctl, 1, args.secs, big)),
-        ("tcp_down_4", lambda: tcp_down(ctl, 4, args.secs, big)),
-        ("tcp_up_1", lambda: tcp_up(ctl, 1, args.secs, big)),
-        ("tcp_up_4", lambda: tcp_up(ctl, 4, args.secs, big)),
-        *[(f"udp_down_{r}", lambda r=r: udp_down(ctl, r, 3)) for r in (100, 200, 400)],
-        ("udp_down_100_unbatched", lambda: udp_down(ctl, 100, 3, batch=0)),
-        ("udp_up", lambda: udp_up(ctl, 3)),
+        ("ping_fast", 2, lambda: ping(ctl, 100, 0.02)),
+        ("ping_idle", 4, lambda: ping(ctl, 12, 0.3)),
+        ("tcp_down_1_default_buffer", tcp, lambda: tcp_down(ctl, 1, args.secs, 0)),
+        ("tcp_down_1", tcp, lambda: tcp_down(ctl, 1, args.secs, big)),
+        ("tcp_down_4", tcp, lambda: tcp_down(ctl, 4, args.secs, big)),
+        ("tcp_up_1", tcp, lambda: tcp_up(ctl, 1, args.secs, big)),
+        ("tcp_up_4", tcp, lambda: tcp_up(ctl, 4, args.secs, big)),
+        *[(f"udp_down_{r}", 3, lambda r=r: udp_down(ctl, r, 3)) for r in (100, 200, 400)],
+        ("udp_down_100_unbatched", 3, lambda: udp_down(ctl, 100, 3, batch=0)),
+        ("udp_up", 3, lambda: udp_up(ctl, 3)),
     ]
-    for name, fn in tests:
-        print(f"  {name:<27}", end="", flush=True)
-        try:
-            r = fn()
-        except RuntimeError as e:
-            r = {"error": str(e)}
-        except (OSError, ValueError) as e:
-            res["tests"][name] = {"error": str(e)}
-            print(f"stopped: {e}")
-            break
-        res["tests"][name] = r
-        lost = None
-        if "mhz" in res["link"] and "mbps" in r:  # the control connection is idle now
+    total = args.runs * sum(secs + 1 for _, secs, _ in tests)  # and the pause after each
+    print(f"{len(tests)} tests, {args.runs} round{'s' if args.runs > 1 else ''}: about {total // 60} min {total % 60} s.")
+
+    res["runs"], res["rounds"] = args.runs, []
+    last = res["link"]  # the latest LINK reply: the counters before the next test
+    completed, stopped = 0, False
+    for number in range(1, args.runs + 1):
+        if args.runs > 1:
+            print(f"Round {number} of {args.runs}")
+        done = {}
+        res["rounds"].append(done)
+        for name, _, fn in tests:
+            print(f"  {name:<27}", end="", flush=True)
             try:
-                r["link"] = ctl.ask("LINK")
-            except RuntimeError:
-                pass
-            except (OSError, ValueError) as e:
-                lost = e
-        if "error" in r:
-            print(r["error"])
-        elif "median_ms" in r:
-            print(f"{r['median_ms']} ms median, {r['max_ms']} ms worst, {r['lost']} lost")
-        elif "mbps" in r:
-            extra = f"  (sent {r['sent_mbps']}, {r['loss_pct']}% lost)" if "loss_pct" in r else ""
-            print(f"{r['mbps']:.1f} Mbit/s{extra}{link_note(r.get('link', {}))}")
-        else:
-            print("no replies")
-        if lost:
-            print(f"  stopped: {lost}")
+                r = fn()
+            except RuntimeError as e:
+                r = {"error": str(e)}
+            except (OSError, ValueError, KeyboardInterrupt) as e:
+                e = "Ctrl-C" if isinstance(e, KeyboardInterrupt) else e
+                done[name] = {"error": str(e)}
+                print(f"stopped: {e}")
+                stopped = True
+                break
+            done[name] = r
+            lost, packing = None, ""
+            if "mhz" in res["link"] and "mbps" in r:  # the control connection is idle now
+                try:
+                    r["link"] = ctl.ask("LINK")
+                except RuntimeError:
+                    pass
+                except (OSError, ValueError) as e:
+                    lost = e
+                now = r.get("link", {})
+                per = {way: packed(last, now, way) for way in ("tx", "rx")}
+                if r["mbps"] > 0 and per[main_way(name)] is not None:
+                    r["packed"] = per
+                    packing = packed_note(name, per)
+                last = now
+            if "error" in r:
+                print(r["error"])
+            elif "median_ms" in r:
+                print(f"{r['median_ms']} ms median, {r['max_ms']} ms worst, {r['lost']} lost")
+            elif "mbps" in r:
+                extra = f"  (sent {r['sent_mbps']}, {r['loss_pct']}% lost)" if "loss_pct" in r else ""
+                print(f"{r['mbps']:.1f} Mbit/s{extra}{link_note(r.get('link', {}), packing)}")
+            else:
+                print("no replies")
+            if lost:
+                print(f"  stopped: {lost}")
+                stopped = True
+                break
+            time.sleep(1)  # let queued packets drain so they don't count in the next test
+        if stopped:
             break
-        time.sleep(1)  # let queued packets drain so they don't count in the next test
-    else:
+        completed = number
+    if not stopped:
         try:
             res["link_after"] = ctl.ask("LINK")
         except (OSError, ValueError, RuntimeError) as e:  # keep the results
             print(f"  no link state after the tests: {e}")
+    res["rounds_completed"] = completed
+    for name, _, _ in tests:
+        runs = [done[name] for done in res["rounds"] if name in done]
+        if runs:
+            res["tests"][name] = median_run(runs)
+    if stopped and args.runs > 1:
+        print(f"Completed {completed} of {args.runs} rounds. What there is will be saved.")
+    if args.runs > 1:
+        print("\n".join(summary(res["rounds"])))
     res["notes"] = verdict(res)
     for line in res["notes"]:
         print("-", line)
@@ -428,4 +543,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("Stopped.")

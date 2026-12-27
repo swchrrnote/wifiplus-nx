@@ -15,7 +15,7 @@ Version 0.1.0 has run on an OLED. The app and PC tool must be from the same vers
 
 If all Nintendo servers are blocked, Horizon's own connection test may fail and drop the network.
 
-## Each run (a bit over a minute)
+## Each run (about 3.5 minutes for 3 rounds)
 
 1. Open the app and wait for "Ready for the PC speed test".
 2. On the PC, from the `nx-wlan` folder:

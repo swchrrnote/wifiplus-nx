@@ -328,7 +328,7 @@ static void link_line(char *dst, size_t size, Wifi *wifi, bool *have_wifi) {
     }
     char rs[16] = "null";
     if (have_rssi) snprintf(rs, sizeof(rs), "%d", rssi);
-    char extra[256] = "";
+    char extra[320] = "";
     if (*have_wifi) wifi_json(wifi, extra, sizeof(extra));
     else snprintf(extra, sizeof(extra), ",\"security\":\"%s\"", wifi_security_name(wifi_security(NULL)));
     int n = snprintf(dst, size, "{\"rc\":%u,\"type\":\"%s\",\"bars\":%u,\"status\":%d,\"rssi\":%s,\"channel\":%u,\"setting\":\"%u/%u/%u\","

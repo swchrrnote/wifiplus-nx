@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+- **probe 0.7.0** and the diagnostic build show how many packets the chip packs into one transmission. **speedtest** runs 3
+  rounds and reports the median. Not run on a console yet.
 - **Found why an OLED is stuck at 20 MHz**: Nintendo's driver never reads the option that names the model. See
   [speed](findings/speed.md). `wlan_patch.py --80mhz` repairs it. On a console, WPA2 is about twice as fast: 204 Mbit/s
   down, 290 up. WPA3 is still slow.

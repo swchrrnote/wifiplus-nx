@@ -18,16 +18,20 @@ int wifi_feed(WifiRound *r, const uint8_t reply[WIFI_REPLY]) {
     unsigned page = reply[4];
     const uint8_t *data = reply + 8;
     unsigned pages = reply[5];
-    if (magic != REPORT_MAGIC || (pages != WIFI_PAGES && pages != 1 + WIFI_STATION_PAGES) || page >= pages) return -1;
+    if (magic != REPORT_MAGIC || pages < 1 + WIFI_STATION_PAGES || pages > WIFI_PAGES || page >= pages) return -1;
     if (page == 0) {
         memset(r, 0, sizeof(*r));
         memcpy(r->wifi.value, data, sizeof(r->wifi.value));
         r->wifi.failed = failed;
         r->wifi.sec_missing = 3; // until the security page arrives
+        r->wifi.count_missing = (1u << WIFI_COUNTERS) - 1; // until the counters do
         r->pages = pages;
     } else if (page != r->next || pages != r->pages) {
         r->next = 0; // wait for the next round
         return 0;
+    } else if (page == 2 + WIFI_STATION_PAGES) {
+        memcpy(r->wifi.count, data, sizeof(r->wifi.count));
+        r->wifi.count_missing = failed;
     } else if (page > WIFI_STATION_PAGES) {
         memcpy(r->wifi.sec, data, WIFI_PAGE);
         r->wifi.sec_missing = failed & 3;
@@ -68,6 +72,8 @@ static bool sta_field(const Wifi *w, unsigned version, size_t at, uint32_t *valu
     memcpy(value, w->sta + at, 4);
     return true;
 }
+
+static bool has_count(const Wifi *w, int i) { return !(w->count_missing >> i & 1); }
 
 // Link rates are in kbit/s. 0 and -1 mean the chip doesn't know.
 static bool sta_rate(const Wifi *w, size_t at, uint32_t *kbps) {
@@ -148,6 +154,9 @@ void wifi_security_line(const Wifi *w, char *dst, size_t size) {
     }
 }
 
+static const char *const count_names[WIFI_COUNTERS] = { "txampdu", "txmpdu", "rxampdu", "rxmpdu", "txaddbareq",
+    "rxaddbaresp", "rxaddbareq", "txaddbaresp", "noba" };
+
 #define MBPS(kbps) (unsigned)(((kbps) + 50ull) / 1000), (unsigned)(((kbps) + 50ull) % 1000 / 100)
 
 void wifi_json(const Wifi *w, char *dst, size_t size) {
@@ -164,6 +173,8 @@ void wifi_json(const Wifi *w, char *dst, size_t size) {
     if (sta_field(w, 3, AT_TX_FAILED, &v)) append(dst, size, ",\"tx_failed\":%u", (unsigned)v);
     if (sta_field(w, 4, AT_RETRIED, &v)) append(dst, size, ",\"tx_retried\":%u", (unsigned)v);
     if (has(w, WIFI_PM)) append(dst, size, ",\"pm\":%u", (unsigned)w->value[WIFI_PM]);
+    for (int i = WIFI_TXAMPDU; i <= WIFI_RXMPDU; i++)
+        if (has_count(w, i)) append(dst, size, ",\"%s\":%u", count_names[i], (unsigned)w->count[i]);
 }
 
 static void line(WifiPrint print, const char *name, bool known, uint32_t v) {
@@ -183,6 +194,17 @@ static void rate_line(const Wifi *w, WifiPrint print, const char *name, size_t a
     uint32_t v;
     if (sta_rate(w, at, &v)) print("  %s: %u.%u\n", name, MBPS(v));
     else print("  %s: unknown\n", name);
+}
+
+// Packets per A-MPDU, counted since the chip started.
+static void packed_line(const Wifi *w, WifiPrint print, const char *name, int ampdu, int mpdu) {
+    uint32_t a = w->count[ampdu], m = w->count[mpdu];
+    if (!has_count(w, ampdu) || !has_count(w, mpdu)) print("  %s: unknown\n", name);
+    else if (!a) print("  %s: no A-MPDUs\n", name);
+    else {
+        unsigned tenths = (unsigned)((m * 10ull + a / 2) / a);
+        print("  %s: %u.%u\n", name, tenths / 10, tenths % 10);
+    }
 }
 
 void wifi_text(const Wifi *w, WifiPrint print) {
@@ -223,6 +245,15 @@ void wifi_text(const Wifi *w, WifiPrint print) {
     value_line(w, print, "ampdu_window", WIFI_BA_WSIZE);
     value_line(w, print, "ampdu_mpdu", WIFI_AMPDU_MPDU);
     value_line(w, print, "amsdu", WIFI_AMSDU);
+    for (int i = 0; i < WIFI_COUNTERS; i++) line(print, count_names[i], has_count(w, i), w->count[i]);
+    if (w->count_missing & WIFI_COUNT_HINT) { // the chip refused, or uses names that we don't look for
+        char text[WIFI_PAGE - 3] = {0};
+        memcpy(text, &w->count[1], WIFI_PAGE - 4);
+        for (char *c = text; *c; c++) if (*c < ' ' || *c > '~') *c = ' ';
+        print("  ampdu_dump: result %d, text \"%s\"\n", (int)w->count[0], text);
+    }
+    packed_line(w, print, "tx_packets_per_ampdu", WIFI_TXAMPDU, WIFI_TXMPDU);
+    packed_line(w, print, "rx_packets_per_ampdu", WIFI_RXAMPDU, WIFI_RXMPDU);
     if (!w->sta_len) {
         print("  sta_info: none\n");
         return;

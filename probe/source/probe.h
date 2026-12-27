@@ -4,7 +4,7 @@
 #include <switch.h>
 #include <stdbool.h>
 
-#define PROBE_VERSION "0.6.0"
+#define PROBE_VERSION "0.7.0"
 #define CTRL_PORT 52420 // TCP control + UDP discovery
 #define DATA_PORT 52421 // TCP and UDP test traffic
 #define LINK_SIZE 512   // room for the JSON line of report_link_line

@@ -4,7 +4,19 @@
 [Taking measurements](../measuring.md).
 
 **State:** works with an OLED. UDP download figures are not reliable yet. Showing the measured width, rates and
-security was tested against a mock Switch only, not on the console.
+security was tested against a mock Switch only, not on the console, and so were rounds, stalls and packing.
+
+## Rounds
+
+All tests run once per round, and there are 3 rounds (`--runs`, 1 to 10). Whole rounds, so that a short disturbance
+doesn't hit every run of one test. The tool says at the start how long it will take.
+
+- With more than one round, a table at the end gives each test's median and range. For pings: the median of the medians,
+  the worst p95 and maximum, and the packets lost in all rounds. With an even number of rounds, the median is the lower
+  of the two middle runs.
+- **Stalls:** tests with half-second samples below a quarter of that run's median are listed, not counting the first and
+  last sample. Only TCP tests have samples.
+- If the tool loses the Switch, it saves what there is and says how many rounds were completed.
 
 ## Tests
 
@@ -22,6 +34,9 @@ TCP averages skip the first second, while the connection is still speeding up.
 
 ## Reading the result
 
+- With the diagnostic `wlan` build, `packed 14.2 tx / 9.8 rx` after a figure is the average number of packets per A-MPDU
+  during that test, from the chip's [counters](probe.md#packet-aggregation). `not packed` means the counters for the
+  direction of the data did not move. Nothing is shown if the counters are missing or started again.
 - With the diagnostic `wlan` build, the tool prints [WPA3 or not](probe.md#wpa3-or-not) once at the start and saves it
   as `security`.
 - With the [diagnostic `wlan` build](probe.md#width-and-rates) the Switch reports its width and link rates. They are
@@ -47,7 +62,7 @@ The PC opens every connection, so it needs no incoming firewall rule.
 | Command | Switch does |
 |---|---|
 | `HELLO` | Returns name, version and protocol number |
-| `LINK` | Returns connection type, channel, signal and dock state. With the diagnostic build also `mhz`, `bw_cap`, `tx_mbps`, `rx_mbps`, `tx_pkts`, `tx_failed`, `tx_retried`, `pm` and `wpa_auth`, each only if known. `security` is always there: `WPA3`, `not WPA3` or `unknown` |
+| `LINK` | Returns connection type, channel, signal and dock state. With the diagnostic build also `mhz`, `bw_cap`, `tx_mbps`, `rx_mbps`, `tx_pkts`, `tx_failed`, `tx_retried`, `pm`, `wpa_auth`, `txampdu`, `txmpdu`, `rxampdu` and `rxmpdu`, each only if known. `security` is always there: `WPA3`, `not WPA3` or `unknown` |
 | `REPORT` | Returns `{"length": n}`, then `n` bytes of report text |
 | `TCPDOWN streams secs buffer` | Accepts the streams and measures what it receives. Buffer 0 means default; otherwise halved until Horizon accepts it |
 | `TCPUP streams secs buffer` | Accepts the streams and sends; the PC measures |
@@ -62,3 +77,11 @@ Limits: 4 streams, 60 seconds. UDP packets carry 1472 bytes and start with a 4-b
 
 `results/<time>-<label>.json` holds the numbers, and `results/<time>-<label>-report.txt` holds the
 [probe](probe.md) report from the same run.
+
+| Field | Holds |
+|---|---|
+| `tests` | For each test, its median run |
+| `rounds` | A list with every round's full results |
+| `runs`, `rounds_completed` | Rounds asked for and finished |
+| `link` in a test | The LINK reply right after it, with the raw counters. The first one is the top-level `link` |
+| `packed` in a test | Packets per A-MPDU during it, `tx` and `rx` |

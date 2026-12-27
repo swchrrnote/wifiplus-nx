@@ -48,16 +48,24 @@ runs can crash `wlan`. Both carry the same 16-byte pair ID in their header (offs
 
 **Never share or commit the output.** It contains Nintendo's and Cypress's code.
 
-### Diagnostic build: real width, link rate and WPA3
+### Diagnostic build: real width, link rate, WPA3 and packet aggregation
 
 The build also makes `subsdk0-diag.elf`. Used instead of `subsdk0.elf`, it lets the [probe](../docs/components/probe.md)
-read the real channel width, link rates and retries from the chip, and whether the connection is secured with WPA3.
+read the real channel width, link rates and retries from the chip, whether the connection is secured with WPA3, and the
+chip's A-MPDU counters (how many packets go in one transmission).
 
 - It answers command 120 of the `wlan` service, which has no code behind it in the original and always fails.
 - It only reads, only when asked, and only while connected to a router. If the chip doesn't answer the first request, it
   sends no more. The router's address is left out.
-- The last of its 7 pages is the chip code's status (`struct switch_a3_sec_status`: flags and counters, no address and
+- Page 7 of its 8 is the chip code's status (`struct switch_a3_sec_status`: flags and counters, no address and
   no key) as the chip gives it, then the chip's `wpa_auth`.
+- The last page holds 9 numbers from the text of the chip's `dump ampdu`: `txampdu`, `txmpdu`, `rxampdu`, `rxmpdu`,
+  `txaddbareq`, `rxaddbaresp`, `rxaddbareq`, `txaddbaresp`, `noba`. A name must match as a whole word. None of the rest
+  of the text is sent. `failed` has a bit for each number not found, all of them if the chip refused the request.
+- The names are Broadcom's, as `ios-on-switch-lmao` uses the first four. They are not in the chip image we have (its
+  dump code is most likely in ROM), so whether this chip answers, and with these names, is untested (Low).
+- That request has a 1500-byte buffer. `wlan` passes it on in a request buffer of 8200 bytes, asks for at most 2008
+  bytes back, and copies no more than the length asked for (High, from the disassembly).
 - `main` differs from the normal build in two instructions: `0xe5c24` leads to `hook_link_report`, and `0x62dec` to
   `hook_set_mode_diag`, which goes on to `hook_set_mode`.
 

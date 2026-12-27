@@ -4,7 +4,8 @@ A homebrew app that records what Horizon reports about its Wi-Fi, and answers th
 
 **State:** 0.2.0 works on an OLED with HOS 20.3.0. The copy button (0.3.0) and the radio profile (0.4.0)
 work too. 0.5.0 adds the real width and link rates, 0.6.0 the WPA3 check. Both
-[work on an OLED](../findings/console_tests.md) with the diagnostic build.
+[work on an OLED](../findings/console_tests.md) with the diagnostic build. 0.7.0 adds the A-MPDU counters, tested off
+the console only.
 
 ## What it does
 
@@ -13,7 +14,7 @@ At start it saves a report to `/switch/nxwlan-probe/report-<time>.txt`:
 | Section | Contents |
 |---|---|
 | system | Horizon and Atmosphere version, model, emuMMC or sysMMC, app memory mode, dock state, CPU clock, region, factory country codes, `wlan_config` settings, build IDs of `wlan` and `nifm` |
-| link | Connection type, channel, signal strength, radio profile ("setting"), security type, allowed channels, raw access-point and telemetry data, [width and rates](#width-and-rates), [WPA3 or not](#wpa3-or-not) |
+| link | Connection type, channel, signal strength, radio profile ("setting"), security type, allowed channels, raw access-point and telemetry data, [width and rates](#width-and-rates), [WPA3 or not](#wpa3-or-not), [packet aggregation](#packet-aggregation) |
 | scan | Raw results of a normal network scan |
 
 The report is saved once before the scan and again after it, so a failed scan doesn't lose the rest.
@@ -28,8 +29,8 @@ The report is saved once before the scan and again after it, so a failed scan do
 ## Width and rates
 
 Only with the diagnostic `wlan` build (`driver/diag.c`, `build/subsdk0-diag.elf`), on HOS 20.3.0, while connected to
-a router. That build answers `wlan` command 120 with 7 pages (6 before the WPA3 check, which the app still reads). Stock `wlan` fails the command, and the report then
-says these values need the diagnostic build.
+a router. That build answers `wlan` command 120 with 8 pages (the app still reads the 6 and 7 of older builds). Stock
+`wlan` fails the command, and the report then says these values need the diagnostic build.
 
 | Value | Source |
 |---|---|
@@ -52,7 +53,7 @@ instead, and shows the answer at start, after X, in the report and in the LINK r
 | `Security: not WPA3, ...` | The chip's WPA3 code holds no keys. From `wpa_auth`: WPA2, WPA, or open or WEP |
 | `Security: unknown (...)` | Stock or normal `wlan`, no connection, or values that don't fit together. The reason is in brackets |
 
-Update the app and the diagnostic build together. The older app 0.5.0 can't read the 7-page answer.
+Update the app and the diagnostic build together. An older app can't read the answer of a newer build.
 
 - WPA3 needs `keyed` 1 and method SAE in the chip's status. `keyed` is set only when the key exchange after SAE is
   complete. It is cleared by each new password, when the radio goes down, and before any other network is joined, which
@@ -62,6 +63,14 @@ Update the app and the diagnostic build together. The older app 0.5.0 can't read
   both, as a console showed.
 - `wpa_auth` reads as WPA2 on a WPA3 connection too, so it says nothing there. Its bit names are Broadcom's, as in
   Linux `brcmfmac` (Medium). The report also lists the handshake counters.
+
+## Packet aggregation
+
+An A-MPDU is one radio transmission that carries several packets (MPDUs). Without it, speed falls far below the link
+rate. The report lists the chip's counters and packets per A-MPDU for sending and receiving, counted since the chip
+started. The LINK reply has `txampdu`, `txmpdu`, `rxampdu` and `rxmpdu`, and [speedtest](speedtest.md) uses the
+difference during each test. A value the chip doesn't give is `unknown`. See the
+[diagnostic build](../../driver/README.md) for where they come from and what is untested.
 
 ## Deep probe
 
