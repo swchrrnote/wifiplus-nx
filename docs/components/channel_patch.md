@@ -6,7 +6,8 @@ join 5 GHz channels 149-165. Some phones host hotspots there, and the console ca
 - **Off by default.** Without `--channels-149`, nothing about channels changes in `wlan`.
 - **Not declared:** Nintendo's EU leaflet for the OLED lists 5180-5320 and 5500-5700 MHz, not these channels. Using them
   is your own responsibility, and local rules apply.
-- **Never run on a console.** Everything below comes from an emulator and from reading the code.
+- **[Works on an OLED](../findings/console_tests.md)** with a phone hotspot on channel 149. The rest below comes from an emulator
+  and from reading the code.
 
 ## How to use
 
@@ -85,7 +86,7 @@ In the [driver tests](../../driver/README.md#tested), with `main` patched both w
 
 ## Not tested
 
-- Anything on a console: whether 149-165 appear, scanning, joining, speed.
+- Channels 153-165, WPA3 and sleep on these channels, and speed.
 - What the chip's ROM does with these channels (country rules, radar and passive flags).
 - Real transmit power.
 - Local play after a refused start.

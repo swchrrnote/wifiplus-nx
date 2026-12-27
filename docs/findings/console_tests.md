@@ -2,6 +2,21 @@
 
 What our builds did on a real console. OLED, HOS 20.3.0, Atmosphere 1.12.3, emuMMC.
 
+## 2026-12-27: channels 149-165
+
+The build with `--channels-149`, on a console with factory code `U1`.
+
+| Test | Result |
+|---|---|
+| Home network on channel 100, WPA2 | Works as before |
+| Allowed channels | 37: the earlier 32 plus 149, 153, 157, 161 and 165 |
+| Phone hotspot on channel 149, WPA2 | **Shown in the list, and connects.** The probe confirms channel 149 |
+| Web page and speed test over the hotspot | Works, 38.8 Mbit/s. That includes the phone's mobile connection, so it says little about the Wi-Fi |
+
+- **The country profile was the only thing hiding these channels.** The same hotspot was invisible before. (High)
+- The build ID list shows two modules in `wlan`: Nintendo's and ours.
+- Still open: 153-165, sleep and WPA3 on these channels, and the real transmit power.
+
 ## 2026-12-27: WPA3 build, first run
 
 `main` and `subsdk0` without options, loaded by our loader from its own hekate entry.
@@ -27,4 +42,4 @@ Still open:
 
 - The original driver on the same WPA3-only network. It should fail, which would complete the proof.
 - Local play, sleep for longer than a minute, and other routers.
-- The builds with channels 149-165 and with the diagnostic.
+- The build with the diagnostic.

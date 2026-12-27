@@ -52,7 +52,8 @@ Some phones host 5 GHz hotspots on channel 149. A `U1` console can't see them.
   by default.
 - **Local play:** the console must not host there. The driver uses the channel that Horizon asks for, so the option also
   blocks hosting on these channels.
-- Built as an option of the patch tool, see [channels 149-165](../components/channel_patch.md). Never tried on a console.
+- Built as an option of the patch tool, see [channels 149-165](../components/channel_patch.md). It
+  [works on an OLED](console_tests.md).
 
 ## Radar channels
 

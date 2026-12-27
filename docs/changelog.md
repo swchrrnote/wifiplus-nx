@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+- **Channel 149 works on a real OLED**: a phone hotspot that was invisible before now connects. See
+  [console tests](findings/console_tests.md).
 - **WPA3 works on a real OLED**, as do the loader and WPA2 with it. See the [first console test](findings/console_tests.md).
 - **WPA3 chip code**: first [WPA3-only build](components/wpa3_chip.md), based on Bruno St John's code. Not run on a console yet.
 - **WPA3 emulator test**: the chip code [passes all 13 tests](components/wpa3_test.md) against a simulated router.
@@ -19,6 +21,8 @@
   yet.
 - **probe 0.5.0** and **speedtest**: show the real channel width, link rates and retries, if the diagnostic `wlan` build is
   installed. Not run on a console yet.
+- **probe 0.6.0** and the diagnostic build: [ask the Wi-Fi chip whether the connection is WPA3](components/probe.md#wpa3-or-not).
+  Not run on a console yet.
 - [Speed](findings/speed.md): what could limit it, and how to tell.
 - **Channel width**: the driver does ask for 80 MHz, and the country profile allows it. See [wlan](findings/wlan_module.md).
 - Correction: Nintendo's supplicant has WPA3 settings text but no WPA3 code. See [WPA3 research](findings/wpa3.md).
