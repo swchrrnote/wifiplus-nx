@@ -12,7 +12,7 @@ Better Wi-Fi for Horizon OS on the **Switch OLED**, on **emuMMC only**: more 5 G
 | Folder | Contents |
 |---|---|
 | `probe/` | Measuring app for the console (`nxwlan-probe.nro`) |
-| `chip/` | WPA3 code for the Wi-Fi chip, mostly by Bruno St John. Never run yet |
+| `chip/` | WPA3 code for the Wi-Fi chip, mostly by Bruno St John. Tested in an emulator only |
 | `tools/` | PC-side Python tools |
 | `docs/` | Documentation |
 | `results/` | Your measurements, created by the first run. Private: may contain router addresses |

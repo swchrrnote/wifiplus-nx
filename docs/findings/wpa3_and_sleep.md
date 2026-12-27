@@ -62,7 +62,8 @@ updated.
 
 ## Test order
 
-1. **On the PC:** build the WPA3-only image and check every changed byte (done), then test the handshake in an emulator.
+1. **On the PC:** build the WPA3-only image and check every changed byte, and
+   [test the handshake](../components/wpa3_test.md) in an emulator. Done.
 2. **On the console, nothing configured:** WPA2, sleep and wake, local play. All must behave as before.
 3. **WPA3 on, wake-on-WLAN off:** connect, sleep, wake, reconnect.
 4. **WPA3 on, automatic choice of sleep mode.**

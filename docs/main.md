@@ -10,7 +10,8 @@ is known.
 | [probe](components/probe.md) | Measuring app for the console | Works on an OLED (HOS 20.3.0) |
 | [speedtest](components/speedtest.md) | PC speed tool and its protocol | Works with an OLED; UDP download not reliable |
 | [widthcheck](components/widthcheck.md) | Linux script that shows the real channel width | Capture works; no clear answer yet |
-| [wpa3_chip](components/wpa3_chip.md) | WPA3 code for the Wi-Fi chip, and the tool that adds it | Builds and is byte-checked; never run |
+| [wpa3_chip](components/wpa3_chip.md) | WPA3 code for the Wi-Fi chip, and the tool that adds it | Passes in an emulator; never run on a chip |
+| [wpa3_test](components/wpa3_test.md) | Runs that code on the PC against a simulated router | All 13 tests pass |
 | [clm_dump](components/clm_dump.md) | Lists the channel profiles in the Wi-Fi firmware | Works on the known image |
 
 ## Findings

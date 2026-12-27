@@ -2,7 +2,8 @@
 
 ## 2026-12-27
 
-- **WPA3 chip code**: first [WPA3-only build](components/wpa3_chip.md), based on Bruno St John's code. Not run yet.
+- **WPA3 chip code**: first [WPA3-only build](components/wpa3_chip.md), based on Bruno St John's code. Not run on a console yet.
+- **WPA3 emulator test**: the chip code [passes all 13 tests](components/wpa3_test.md) against a simulated router.
 - [WPA3 research](findings/wpa3.md): Horizon knows WPA3, but its driver never starts such a connection.
 - [WPA3 and sleep](findings/wpa3_and_sleep.md): a WPA3-only build is about 13 KB and needs nothing removed.
 - [Credits](credits.md) page, and the project is now licensed under GPL-2.0-only.

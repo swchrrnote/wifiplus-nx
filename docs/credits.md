@@ -49,6 +49,7 @@ stays under the terms of the devkitPro template it is adapted from.
 |---|---|
 | [devkitPro](https://devkitpro.org), devkitA64 and [libnx](https://github.com/switchbrew/libnx) | Building the probe. Its Makefile is based on the libnx application template |
 | [Ghidra](https://github.com/NationalSecurityAgency/ghidra) | Reading Nintendo's modules |
+| [Unicorn](https://www.unicorn-engine.org) | Running the chip code on the PC for testing |
 | [hactool](https://github.com/SciresM/hactool) by SciresM | Unpacking modules from our own console |
 
 ## Trademarks and Nintendo's files

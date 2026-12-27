@@ -3,7 +3,8 @@
 `chip/` holds the code that adds WPA3 to the Switch's Wi-Fi chip. `tools/chip_patch.py` puts it into a copy of the
 firmware on the PC.
 
-**State:** builds, and every changed byte is checked. **It has never run**, on a chip or in an emulator.
+**State:** builds, every changed byte is checked, and it passes the [emulator test](wpa3_test.md). **It has never run on a
+real chip.**
 
 The WPA3 code itself is by **Bruno St John**, from
 [ios-on-switch-lmao](https://github.com/brunostjohn/ios-on-switch-lmao). This project cuts it down to WPA3 only and
@@ -84,7 +85,7 @@ file. **Never share or commit its output:** it contains Nintendo's and Cypress's
 | Changes outside the nine hooks | None |
 | Hook targets, read back with `objdump` | All correct |
 | Wrong firmware file | Refused |
-| Handshake maths and logic | **Not tested yet** |
+| Handshake, keys and wrong passwords | Pass in the [emulator test](wpa3_test.md) |
 | Running on a console | **Not tested yet** |
 
 ## If something is wrong on the chip
