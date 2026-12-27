@@ -2,6 +2,7 @@
 // Copyright (C) 2026 swchrrnote
 // Collects everything Horizon will tell us about its Wi-Fi without changing any setting.
 #include "probe.h"
+#include "wifi.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -265,9 +266,28 @@ static void system_section(void) {
     if (R_FAILED(rc)) out("module ids unavailable: 0x%x\n", rc);
 }
 
+// Command 120 gives the real width and rates, but only with the diagnostic wlan build. Stock wlan
+// fails it. The driver hands out one page per call, so readers take turns.
+static bool wifi_read(Service *svc, Wifi *wifi) {
+    static Mutex lock;
+    if (hosversionGet() != MAKEHOSVERSION(20, 3, 0)) return false;
+    WifiRound round = {0};
+    int state = 0;
+    mutexLock(&lock);
+    for (int i = 0; i < 2 * WIFI_PAGES && state == 0; i++) {
+        Probe p;
+        probe(svc, 120, 0, NULL, 0, &p);
+        state = R_SUCCEEDED(p.rc) && p.raw_size >= WIFI_REPLY ? wifi_feed(&round, p.raw) : -1;
+    }
+    mutexUnlock(&lock);
+    if (state != 1) return false;
+    *wifi = round.wifi;
+    return true;
+}
+
 // 15.0.0+: ask the driver for the channel and signal. Works on 20.3.0; the layout is only
 // known for that reply size, so anything else is left alone.
-static bool driver_link(u32 *channel, s32 *rssi, u8 raw[0x34], u32 *setting) {
+static bool driver_link(u32 *channel, s32 *rssi, u8 raw[0x34], u32 *setting, Wifi *wifi, bool *have_wifi) {
     Service root = {0}, svc = {0};
     Probe p;
     bool ok = false;
@@ -285,6 +305,7 @@ static bool driver_link(u32 *channel, s32 *rssi, u8 raw[0x34], u32 *setting) {
             probe(&svc, 106, 0, NULL, 0, &p);
             if (R_SUCCEEDED(p.rc)) { memcpy(rssi, p.raw, 4); ok = true; }
         }
+        *have_wifi = wifi_read(&svc, wifi);
         serviceClose(&svc);
     }
     serviceClose(&root);
@@ -292,7 +313,7 @@ static bool driver_link(u32 *channel, s32 *rssi, u8 raw[0x34], u32 *setting) {
 }
 
 // "fields" is only the part before the network name; the rest holds the SSID and router address.
-void report_link_line(char *dst, size_t size) {
+static void link_line(char *dst, size_t size, Wifi *wifi, bool *have_wifi) {
     NifmInternetConnectionType type = 0;
     NifmInternetConnectionStatus st = 0;
     u32 bars = 0;
@@ -300,24 +321,38 @@ void report_link_line(char *dst, size_t size) {
     s32 rssi = 0;
     u32 channel = 0, setting = 0;
     u8 raw[0x34] = {0};
-    bool have_rssi = driver_link(&channel, &rssi, raw, &setting);
+    bool have_rssi = driver_link(&channel, &rssi, raw, &setting, wifi, have_wifi);
     if (hosversionBefore(15, 0, 0) && R_SUCCEEDED(wlaninfInitialize())) {
         have_rssi = R_SUCCEEDED(wlaninfGetRSSI(&rssi));
         wlaninfExit();
     }
     char rs[16] = "null";
     if (have_rssi) snprintf(rs, sizeof(rs), "%d", rssi);
-    snprintf(dst, size, "{\"rc\":%u,\"type\":\"%s\",\"bars\":%u,\"status\":%d,\"rssi\":%s,\"channel\":%u,\"setting\":\"%u/%u/%u\","
-        "\"fields\":\"%02x%02x%02x%02x%02x%02x%02x%02x\",\"docked\":%s}",
+    char extra[256] = "";
+    if (*have_wifi) wifi_json(wifi, extra, sizeof(extra));
+    int n = snprintf(dst, size, "{\"rc\":%u,\"type\":\"%s\",\"bars\":%u,\"status\":%d,\"rssi\":%s,\"channel\":%u,\"setting\":\"%u/%u/%u\","
+        "\"fields\":\"%02x%02x%02x%02x%02x%02x%02x%02x\",\"docked\":%s%s}",
         rc, type == NifmInternetConnectionType_WiFi ? "wifi" : type == NifmInternetConnectionType_Ethernet ? "lan" : "none",
-        bars, st, rs, channel, setting & 0xFF, setting >> 8 & 0xFF, setting >> 16 & 0xFF, raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7], appletGetOperationMode() == AppletOperationMode_Console ? "true" : "false");
+        bars, st, rs, channel, setting & 0xFF, setting >> 8 & 0xFF, setting >> 16 & 0xFF, raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7], appletGetOperationMode() == AppletOperationMode_Console ? "true" : "false", extra);
+    // A cut line would not be JSON: send less instead.
+    if (n < 0 || (size_t)n >= size) snprintf(dst, size, "{\"error\":\"link line too long\"}");
+}
+
+void report_link_line(char *dst, size_t size) {
+    Wifi wifi = {0};
+    bool have_wifi = false;
+    link_line(dst, size, &wifi, &have_wifi);
 }
 
 static void link_section(void) {
     out("\n== link ==\n");
-    char line[320];
-    report_link_line(line, sizeof(line));
+    char line[LINK_SIZE];
+    Wifi wifi = {0};
+    bool have_wifi = false;
+    link_line(line, sizeof(line), &wifi, &have_wifi);
     out("status: %s\n", line);
+    if (have_wifi) wifi_text(&wifi, out);
+    else out("wifi: width, rates and retries need the diagnostic wlan build (HOS 20.3.0, connected to a router)\n");
     ui_log("Link: %s", line);
 
     // The saved profile contains the Wi-Fi password: read only what we need, then wipe it.

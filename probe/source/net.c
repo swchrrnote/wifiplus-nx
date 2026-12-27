@@ -397,7 +397,7 @@ static void session(int c, struct in_addr peer) {
         if (!strcmp(line, "HELLO")) {
             reply(c, "{\"name\":\"nxwlan-probe\",\"version\":\"%s\",\"protocol\":2}", PROBE_VERSION);
         } else if (!strcmp(line, "LINK")) {
-            char link[320];
+            char link[LINK_SIZE];
             report_link_line(link, sizeof(link));
             reply(c, "%s", link);
         } else if (!strcmp(line, "REPORT")) {

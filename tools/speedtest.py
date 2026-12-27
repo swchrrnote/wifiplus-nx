@@ -270,6 +270,36 @@ def ping(ctl, count, gap):
             "max_ms": round(times[-1], 2), "lost": count - len(times)}
 
 
+def link_note(link):
+    """The measured width and link rates, for the end of a result line."""
+    if "mhz" not in link:
+        return ""
+    rates = [f"{name} {link[key]:.1f}" for name, key in (("tx", "tx_mbps"), ("rx", "rx_mbps")) if key in link]
+    rates = f", {', '.join(rates)} Mbit/s" if rates else ""
+    return f"  [{link['mhz']} MHz{rates}]"
+
+
+def rate_line(tests, first):
+    """Compares the best throughput with the link rate seen right after that test."""
+    speeds = [(r["mbps"], name, r.get("link", first)) for name, r in tests.items() if r.get("mbps")]
+    if not speeds:
+        return None
+    best, name, link = max(speeds, key=lambda s: s[0])
+    # An upload is what the Switch sends, a download what it receives.
+    way, key = ("sending", "tx_mbps") if "_up" in name else ("receiving", "rx_mbps")
+    rate = link.get(key)
+    if not rate:
+        return None
+    share = best / rate
+    if share > 0.6:
+        meaning = "that is near it, so the radio looks like the limit"
+    elif share < 0.4:
+        meaning = "that is far below it, so something after the radio looks like the limit"
+    else:
+        meaning = "it is unclear from this whether the radio is the limit"
+    return f"Best {best:.1f} Mbit/s ({name}) against a {rate:.1f} Mbit/s {way} link rate: {meaning}."
+
+
 def verdict(res):
     """Only claims the numbers can support."""
     t = res["tests"]
@@ -280,7 +310,14 @@ def verdict(res):
     lines = []
     if res["link"].get("channel"):
         lines.append(f"Channel {res['link']['channel']}, signal {res['link'].get('rssi')} dBm.")
-    if res["link"].get("type") == "wifi":
+    if "mhz" in res["link"]:
+        widths = {res["link"]["mhz"]} | {r["link"]["mhz"] for r in t.values() if "mhz" in r.get("link", {})}
+        seen = " and ".join(str(w) for w in sorted(widths))
+        lines.append(f"Link width reported by the Switch: {seen} MHz.")
+        compared = rate_line(t, res["link"])
+        if compared:
+            lines.append(compared)
+    elif res["link"].get("type") == "wifi":
         if best > 400:
             lines.append("Faster than a 40 MHz channel allows, so the link must be 80 MHz wide.")
         elif best > 173.3:
@@ -349,18 +386,32 @@ def main():
             print(f"stopped: {e}")
             break
         res["tests"][name] = r
+        lost = None
+        if "mhz" in res["link"] and "mbps" in r:  # the control connection is idle now
+            try:
+                r["link"] = ctl.ask("LINK")
+            except RuntimeError:
+                pass
+            except (OSError, ValueError) as e:
+                lost = e
         if "error" in r:
             print(r["error"])
         elif "median_ms" in r:
             print(f"{r['median_ms']} ms median, {r['max_ms']} ms worst, {r['lost']} lost")
         elif "mbps" in r:
             extra = f"  (sent {r['sent_mbps']}, {r['loss_pct']}% lost)" if "loss_pct" in r else ""
-            print(f"{r['mbps']:.1f} Mbit/s{extra}")
+            print(f"{r['mbps']:.1f} Mbit/s{extra}{link_note(r.get('link', {}))}")
         else:
             print("no replies")
+        if lost:
+            print(f"  stopped: {lost}")
+            break
         time.sleep(1)  # let queued packets drain so they don't count in the next test
     else:
-        res["link_after"] = ctl.ask("LINK")
+        try:
+            res["link_after"] = ctl.ask("LINK")
+        except (OSError, ValueError, RuntimeError) as e:  # keep the results
+            print(f"  no link state after the tests: {e}")
     res["notes"] = verdict(res)
     for line in res["notes"]:
         print("-", line)
