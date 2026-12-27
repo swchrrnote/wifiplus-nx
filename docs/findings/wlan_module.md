@@ -46,8 +46,8 @@ That leaves capturing the Wi-Fi traffic from another device, or a patched module
 
 ## WPA3
 
-- The module contains a full `wpa_supplicant` with SAE. The connect function at `0x15550` has a complete WPA3 path:
-  `key_mgmt SAE`, protected management frames required, and `sae_pwe 2`. (High)
+- The connect function at `0x15550` has WPA3 settings: `key_mgmt SAE`, protected management frames required, and
+  `sae_pwe 2`. But the `wpa_supplicant` in this build has no SAE code to use them. (High)
 - It is used for security mode 9. The check at `0xe2f24` refuses that mode with error `0x1906b` unless a flag at `+0x1d4`
   is set. The only write found sets it to 0. (Medium: an indirect write could have been missed)
 - The connect command accepts a **passphrase** of 8-63 characters, or a 64-digit key, and gives it to the supplicant. `nifm`

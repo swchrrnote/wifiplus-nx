@@ -1,6 +1,7 @@
 # WPA3 without breaking sleep
 
-**State:** the chip code is [built and byte-checked](../components/wpa3_chip.md). Nothing has run on a console.
+**State:** the chip code is [built and byte-checked](../components/wpa3_chip.md), and the
+[driver module](../../driver/README.md) picks the sleep mode. Nothing has run on a console.
 
 **In short:** Bruno St John's full chip patch would break Horizon's sleep, because it removes code Horizon uses. The
 WPA3 part alone is small enough to add **without removing anything**.
@@ -50,15 +51,22 @@ Horizon has two ways to sleep:
 **Plan:** use normal sleep whenever the current network is WPA3, and leave WPA2 networks exactly as they are. The cost is
 that background downloads during sleep may pause on WPA3. Real wake-on-WLAN support can come later.
 
+**How:** Horizon asks for the wake-on-WLAN setting at one place, `0xe4620` in `wlan`. While a WPA3 network is in use, our
+module answers "off" there. Nothing has been sent to the chip at that point, and Horizon then disconnects and sleeps
+normally. (High, from the binary)
+
+Normal sleep is already the usual case: Horizon stays connected only if a program registered a connection to keep. (High)
+
 `support_wake_on_wlan` (19.0.0+, default true) already turns that mode off, which makes it a handy test switch. It applies
 to every network and is shared with CFW sysMMC, so it isn't the final answer.
 
 ## Loading the bigger image
 
 The firmware is reloaded when the driver sets the chip up, so the copy inside `wlan` must be the patched one. That copy is
-583,641 bytes at `0x176a00`, directly followed by the calibration text, so there is no room to grow in place. The larger
-image has to go elsewhere, with the size (`0xfff2c`, `0xfff80`) and address (`0xffd30`, `0xffd7c`, `0xfff44`, `0x170760`)
-updated.
+583,641 bytes at `0x176a00`, directly followed by the calibration text, so there is no room to grow in place.
+
+The 9 hooks are patched in that copy. Right after Horizon has written it to the chip, at `0x1000c4`, our module writes the
+extra code behind it. If the chip's memory is not as expected, Wi-Fi doesn't start.
 
 ## Test order
 

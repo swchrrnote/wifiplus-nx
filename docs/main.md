@@ -12,6 +12,7 @@ is known.
 | [widthcheck](components/widthcheck.md) | Linux script that shows the real channel width | Capture works; no clear answer yet |
 | [wpa3_chip](components/wpa3_chip.md) | WPA3 code for the Wi-Fi chip, and the tool that adds it | Passes in an emulator; never run on a chip |
 | [wpa3_test](components/wpa3_test.md) | Runs that code on the PC against a simulated router | All 13 tests pass |
+| [WPA3 driver module](../driver/README.md) | Connects Horizon to the WPA3 chip code, and the tool that patches `wlan` | Passes in an emulator; never run on a console |
 | [clm_dump](components/clm_dump.md) | Lists the channel profiles in the Wi-Fi firmware | Works on the known image |
 
 ## Findings

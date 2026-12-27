@@ -4,8 +4,13 @@
 
 - **WPA3 chip code**: first [WPA3-only build](components/wpa3_chip.md), based on Bruno St John's code. Not run on a console yet.
 - **WPA3 emulator test**: the chip code [passes all 13 tests](components/wpa3_test.md) against a simulated router.
+- **WPA3 driver module**: first version, with the [patch tool](../driver/README.md) for `wlan`. Passes its emulator tests,
+  reviewed twice. Not run on a console yet.
 - [WPA3 research](findings/wpa3.md): Horizon knows WPA3, but its driver never starts such a connection.
 - [WPA3 and sleep](findings/wpa3_and_sleep.md): a WPA3-only build is about 13 KB and needs nothing removed.
+- Found why a European OLED can't see channels 149-165: its code `U1` selects a Japanese profile. See
+  [channels](findings/channels.md).
+- Correction: Nintendo's supplicant has WPA3 settings text but no WPA3 code. See [WPA3 research](findings/wpa3.md).
 - [Credits](credits.md) page, and the project is now licensed under GPL-2.0-only.
 - **widthcheck**: first version. Listens on Linux for the Switch's real channel width.
 - **probe 0.4.0**: reports the radio profile in use. An OLED uses 1/1/0, the 80 MHz profile.

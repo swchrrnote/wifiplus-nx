@@ -1,6 +1,7 @@
 # Build output
 probe/build/
 chip/build/
+driver/build/
 *.elf
 *.nacp
 *.nro
@@ -18,3 +19,10 @@ deep-steps-*.txt
 *.nca
 fromswitch/
 *.bin
+
+# Patched or original Nintendo modules. Never commit these.
+main
+main.npdm
+subsdk0
+exefs/
+output_folder/

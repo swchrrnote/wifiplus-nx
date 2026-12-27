@@ -20,6 +20,10 @@ If it says `Please set DEVKITPRO`, run `export DEVKITPRO=/opt/devkitpro` first. 
 
 See [wpa3_chip](components/wpa3_chip.md#building).
 
+## WPA3 driver module
+
+See [the driver module](../driver/README.md#build). Build the chip code first.
+
 ## PC tools
 
 Nothing to build. They need Python 3.9 or newer and no extra packages. On Windows, run them with

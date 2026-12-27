@@ -13,12 +13,15 @@ Addresses are offsets in those builds.
 | `nifm` understands WPA3 | Yes, as authentication type **8** with AES | `0xa2820`, `0x9d940`, `0xa2fc4` (High) |
 | `nifm` passes on the real password | Yes, unchanged, up to 64 characters | `0xa2820` (High) |
 | `wlan` accepts a WPA3 connection | **Blocked**: security mode 9 needs a flag that is only seen set to 0 | `0xe2f24` (Medium) |
-| Supplicant can be set up for WPA3 | Yes: `key_mgmt SAE`, protected management frames required, `sae_pwe 2` | `0x15550` (High) |
+| Supplicant can do WPA3 | **No**: Nintendo's glue sends it WPA3 settings, but the code that picks the security type has no SAE choice, and its RSN parser skips SAE | `0x15550`, `0x1ebf0`, `0x2c0f0` (High) |
 | Driver starts the connection | **No**: it knows only the open, shared, LEAP and FT login types | `0x64870` (High) |
 | Driver tells the chip to protect management frames | **No**: it never sends `mfp` or any SAE command | Search of the driver layer (Medium) |
 | Chip does the WPA3 handshake | **No**: no SAE in the stock firmware | [firmware](firmware.md) (High) |
 
 SAE is the WPA3 login handshake.
+
+**Correction, 2026-12-27:** earlier versions of this page said the supplicant could be set up for WPA3. Only the settings
+text is there; the feature is not compiled in.
 
 **The trap at `0x64870`:** for an SAE-only request, the function frees its memory and returns 0, which means success,
 without ever contacting the chip. So setting the flag at `+0x1d4` alone would give a connection that never happens.
@@ -49,16 +52,26 @@ We don't need any of this. See [WPA3 without breaking sleep](wpa3_and_sleep.md).
 ## Proposed route
 
 1. Patch the chip image in memory with a security-only build of Bruno's code. Leave out his AirDrop support.
-2. In `wlan`, let mode 9 through and send `switch_sec_cfg` instead of starting the host supplicant's handshake.
-3. Leave `nifm` alone if possible, since it already handles type 8.
+2. In `wlan`, show WPA3-only networks to the rest of Horizon as ordinary WPA2, so mode 9 and the flag aren't needed. When
+   connecting to one, send `switch_sec_cfg` and let the chip do the handshake.
+3. When the chip reports success (event 46, ignored today), tell the supplicant that security is done. It already has a
+   path for that: event `0x38` of its event handler, `0x3fa20`.
+4. Leave `nifm` alone. Networks that offer both WPA2 and WPA3 keep using WPA2, exactly as today.
+
+Steps 1 to 3 are built: see the [driver module](../../driver/README.md). It has never run on a console.
 
 This needs the emuMMC-only [loader](emummc_loading.md) first. Nintendo's firmware is patched on the console and never
 distributed.
 
 ## Open questions
 
-- Does the scan label a WPA3 network as type 8? The probe's scan data shows this: byte 0x30 of each entry.
-- Do Horizon's settings screens let you pick or save such a network?
+These need a console:
+
+- In which order does the chip send its events, and does the module cope with it?
+- What does the screen say after a wrong password?
+- Does Horizon reconnect by itself after sleep?
+
+Answered in an emulator: every check in `nifm` and the supplicant accepts a network shown as WPA2. (High)
 
 ## Credit
 
