@@ -4,7 +4,7 @@
 gives the network password to the [WPA3 code in the Wi-Fi chip](../docs/components/wpa3_chip.md) and tells Horizon that
 WPA3-only networks are ordinary WPA2 ones.
 
-**State:** builds, and passes its tests in an emulator. **It has never run on a console.**
+**State:** [works on an OLED](../docs/findings/console_tests.md) with WPA2 and WPA3. Local play is untested.
 
 ## How it works
 
@@ -128,9 +128,9 @@ replaced by simple versions. The groups run in up to four processes.
 
 ## Not tested
 
-- Anything on a console: loading, memory use, timing, real routers, sleep and wake, local play.
-- The chip's own handling of the settings (`mfp`, `wsec`, `wpa_auth`), and the order of its events.
-- What the console shows after a wrong password.
+- Local play, above all hosting after a WPA3 connection.
+- More than one router, long sleep, and long use.
+- Routers with unusual WPA3 settings.
 
 ## Credit
 

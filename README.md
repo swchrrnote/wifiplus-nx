@@ -2,8 +2,9 @@
 
 Better Wi-Fi for Horizon OS on the **Switch OLED**, on **emuMMC only**: WPA3, more 5 GHz channels and higher speed.
 
-**State:** the WPA3 driver, the extra channels and the loader are built and pass their tests in an emulator. **None of them
-has run on a console yet.** The measuring app works on an OLED. What limits the speed is still being measured.
+**State:** **WPA3 works on a real OLED**, including after sleep, and WPA2 still works as before
+([first test](docs/findings/console_tests.md)). That is one console and one router so far, and local play is untested. The extra
+channels have only run in an emulator. What limits the speed is still being measured.
 
 Only for system version 20.3.0 with Atmosphere 1.12.3.
 

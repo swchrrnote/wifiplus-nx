@@ -10,10 +10,10 @@ is known.
 | [probe](components/probe.md) | Measuring app for the console | Works on an OLED (HOS 20.3.0) |
 | [speedtest](components/speedtest.md) | PC speed tool and its protocol | Works with an OLED; UDP download not reliable |
 | [widthcheck](components/widthcheck.md) | Linux script that shows the real channel width | Capture works; no clear answer yet |
-| [wpa3_chip](components/wpa3_chip.md) | WPA3 code for the Wi-Fi chip, and the tool that adds it | Passes in an emulator; never run on a chip |
+| [wpa3_chip](components/wpa3_chip.md) | WPA3 code for the Wi-Fi chip, and the tool that adds it | [Works on an OLED](findings/console_tests.md) |
 | [wpa3_test](components/wpa3_test.md) | Runs that code on the PC against a simulated router | All 13 tests pass |
-| [WPA3 driver module](../driver/README.md) | Connects Horizon to the WPA3 chip code, and the tool that patches `wlan` | Passes in an emulator; never run on a console |
-| [Loader](../loader/README.md) | Loads our `wlan` files on emuMMC only | Passes in an emulator; never run on a console |
+| [WPA3 driver module](../driver/README.md) | Connects Horizon to the WPA3 chip code, and the tool that patches `wlan` | [Works on an OLED](findings/console_tests.md); local play untested |
+| [Loader](../loader/README.md) | Loads our `wlan` files on emuMMC only | [Works on an OLED](findings/console_tests.md) |
 | [channel_patch](components/channel_patch.md) | Optional: channels 149-165 on `U1` consoles, off by default | Passes in an emulator; never run on a console |
 | [clm_dump](components/clm_dump.md) | Lists the channel profiles in the Wi-Fi firmware | Works on the known image |
 
@@ -24,6 +24,7 @@ is known.
 | [channels](findings/channels.md) | Which channels can the hardware use, and at what power? |
 | [measurements](findings/measurements.md) | What did real runs show? |
 | [firmware](findings/firmware.md) | What runs on the Wi-Fi chip? |
+| [console_tests](findings/console_tests.md) | What did our builds do on a real console? |
 | [speed](findings/speed.md) | What keeps it near 150 Mbit/s? |
 | [wlan_module](findings/wlan_module.md) | How does Nintendo's driver set width and security? |
 | [wpa3](findings/wpa3.md) | What is missing for WPA3, and what is the route? |

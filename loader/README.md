@@ -1,6 +1,7 @@
 # nx-wlan loader
 
-**State:** builds, and its decisions and cleanup pass about 80 cases in an emulator. It has never run on a console.
+**State:** builds, and its decisions and cleanup pass about 80 cases in an emulator. It [works on an OLED](../docs/findings/console_tests.md): our files load on emuMMC.
+The fallbacks have only run in the emulator.
 
 ## What it does
 
