@@ -1,12 +1,12 @@
 # Better Wi-Fi for Horizon OS on Switch OLED: research and plan
 
-Status, 27 December 2026: **waiting for the first console test.** Built and passing in an emulator, not run on a console:
+Status, 27 December 2026: **WPA3 works on an OLED** ([first test](docs/findings/console_tests.md)).
 
 | Part | State |
 |---|---|
-| Loader that works on emuMMC only (Phase 3) | Built, [page](loader/README.md) |
-| Channels 149-165 (Phase 4) | Built, optional, [page](docs/components/channel_patch.md) |
-| WPA3 (Phase 6) | Built, [page](driver/README.md) |
+| Loader that works on emuMMC only (Phase 3) | Works, [page](loader/README.md) |
+| Channels 149-165 (Phase 4) | Built, optional, not run on a console yet, [page](docs/components/channel_patch.md) |
+| WPA3 (Phase 6) | Works; local play untested, [page](driver/README.md) |
 | Speed (Phase 5) | Cause still open. A diagnostic build is ready, [findings](docs/findings/speed.md) |
 
 The rest of this page is the original plan.

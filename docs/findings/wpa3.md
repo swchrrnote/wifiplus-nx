@@ -58,20 +58,18 @@ We don't need any of this. See [WPA3 without breaking sleep](wpa3_and_sleep.md).
    path for that: event `0x38` of its event handler, `0x3fa20`.
 4. Leave `nifm` alone. Networks that offer both WPA2 and WPA3 keep using WPA2, exactly as today.
 
-Steps 1 to 3 are built: see the [driver module](../../driver/README.md). It has never run on a console.
+Steps 1 to 3 are built: see the [driver module](../../driver/README.md). It [works on an OLED](console_tests.md).
 
-This needs the emuMMC-only [loader](emummc_loading.md) first. Nintendo's firmware is patched on the console and never
+This needs the emuMMC-only [loader](emummc_loading.md) first. Nintendo's firmware is patched on your own PC and never
 distributed.
 
 ## Open questions
 
-These need a console:
+- Can Horizon show such a network as WPA3? That would also need changes to `nifm`.
+- Which routers don't work?
 
-- In which order does the chip send its events, and does the module cope with it?
-- What does the screen say after a wrong password?
-- Does Horizon reconnect by itself after sleep?
-
-Answered in an emulator: every check in `nifm` and the supplicant accepts a network shown as WPA2. (High)
+Answered on a console: Horizon accepts a network shown as WPA2, connects again after sleep, and reports a wrong password
+as 2110-2201. (High)
 
 ## Credit
 

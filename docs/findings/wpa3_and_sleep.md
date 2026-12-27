@@ -1,7 +1,8 @@
 # WPA3 without breaking sleep
 
 **State:** the chip code is [built and byte-checked](../components/wpa3_chip.md), and the
-[driver module](../../driver/README.md) picks the sleep mode. Nothing has run on a console.
+[driver module](../../driver/README.md) picks the sleep mode. A short sleep on WPA3
+[works on an OLED](console_tests.md).
 
 **In short:** Bruno St John's full chip patch would break Horizon's sleep, because it removes code Horizon uses. The
 WPA3 part alone is small enough to add **without removing anything**.

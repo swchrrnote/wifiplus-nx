@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+- **WPA3 works on a real OLED**, as do the loader and WPA2 with it. See the [first console test](findings/console_tests.md).
 - **WPA3 chip code**: first [WPA3-only build](components/wpa3_chip.md), based on Bruno St John's code. Not run on a console yet.
 - **WPA3 emulator test**: the chip code [passes all 13 tests](components/wpa3_test.md) against a simulated router.
 - **WPA3 driver module**: first version, with the [patch tool](../driver/README.md) for `wlan`. Passes its emulator tests,
