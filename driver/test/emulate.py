@@ -176,7 +176,7 @@ class Tests:
         assert s.modules == [0]
         # Relocated data must be the same, apart from the firmware and the start-up code's own module list.
         a, b = bytearray(w.r(BASE + 0x168000, 0x9DF40)), s.r(BASE + 0x168000, 0x9DF40)
-        for site, *_ in chip_patch.HOOKS:
+        for site, *_ in chip_patch.hooks(chip_patch.load_elf(self.chip_elf)[1]):
             at = wlan_patch.FIRMWARE - 0x168000 + site - chip_patch.BASE
             a[at:at + 4] = b[at:at + 4]
         assert bytes(a) == b

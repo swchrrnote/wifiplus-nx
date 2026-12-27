@@ -3,7 +3,8 @@
 # Copyright (C) 2026 swchrrnote
 """Tests what the diagnostic build adds (driver/diag.c). Run emulate.py on the same ELF for everything else.
 
-  py -3.12 diagnostics.py main ../build/subsdk0-diag.elf ../../chip/build/wpa3.elf ../build/subsdk0.elf
+  py -3.12 diagnostics.py main ../build/subsdk0-diag.elf ../../chip/build/wpa3-diag.elf ../build/subsdk0.elf
+      ../../chip/build/wpa3.elf
 
 "main" is the compressed file from your own console's wlan ExeFS. Nothing is written.
 """
@@ -16,7 +17,9 @@ SITE, AFTER, DATA_SIZE = 0xE5C1C, 0xE5C28, 0x2C
 SETTINGS = {"chanspec": 0xE06A, "vhtmode": 1, "nmode": 1, "ampdu_ba_wsize": 64, "ampdu_mpdu": 0xFFFFFFFF, "amsdu": 1}
 STATION = bytes(range(1, 181))
 ADDRESS = bytes.fromhex("06aabbccddee")
-PAGES, WPA_AUTH = 8, 0x80
+PAGES, WPA_AUTH = 15, 0x80
+RECORD_SIZE, RXLOG_PAGE = 232, 8  # struct rxlog_record (chip/rxlog.h), and its first page
+RECORD = struct.pack("<IHH", 0x314C5852, 1, RECORD_SIZE) + bytes(i % 251 for i in range(RECORD_SIZE - 8))
 COUNTERS = ("txampdu", "txmpdu", "rxampdu", "rxmpdu", "txaddbareq", "rxaddbaresp", "rxaddbareq", "txaddbaresp", "noba")
 # Text as Broadcom's "dump ampdu" gives it, with names that only contain the ones we look for.
 DUMP = (b"AMPDU Tx counters:\ntxampdu 120 txmpdu 1500 txmpduperampdu 13 noba 7 (06:aa:bb:cc:dd:ee)\n"
@@ -32,6 +35,7 @@ class Console:
         w.objects(ifidx)
         self.ifidx, self.fail, self.reads = ifidx, {}, []
         self.dump = DUMP
+        self.record = RECORD  # what the diagnostic chip puts after its status; empty for a chip without it
         self.status, self.wpa_auth = sec_status(), WPA_AUTH  # what the chip says about WPA3
         self.glue, self.message, self.data = w.alloc(0x1000), w.alloc(0x50), w.alloc(DATA_SIZE + 16, b"\xEE")
         w.w64(self.message + 8, self.data)
@@ -63,13 +67,14 @@ class Console:
         name = self.w.text(name)
         if self.opening:
             return self.w.w(buf, bytes(n))
-        assert (wl, ifidx & 0xFFFFFFFF, n) == (self.w.wl, self.ifidx, 32 if name == "switch_sec_cfg" else 4)
+        assert (wl, ifidx & 0xFFFFFFFF, n) == (self.w.wl, self.ifidx, 32 + RECORD_SIZE if name == "switch_sec_cfg" else 4)
         self.reads.append(name)
         if name in self.fail:
             self.w.w(buf, b"\x77" * n)  # a failed request can leave anything
             return self.fail[name]
         if name == "switch_sec_cfg":
-            self.w.w(buf, self.status)
+            assert self.w.r(buf + 32, n - 32) == bytes(n - 32), "leftovers that could be read as a record"
+            self.w.w(buf, self.status + self.record)
         else:
             self.w.w32(buf, self.wpa_auth if name == "wpa_auth" else SETTINGS[name])
 
@@ -109,15 +114,17 @@ class Console:
         return w.r32(self.message + 0x40), reply
 
 
-def report(c, first_failed=0, no_station=0, no_security=0, no_count=0):
+def report(c, first_failed=0, no_station=0, no_security=0, no_count=0, no_rxlog=0):
     pages = []
     for page in range(PAGES):
         result, reply = c.ask()
         magic, number, count, failed = struct.unpack_from("<IBBH", reply)
         assert (result, magic, number, count) == (0, 0x314C584E, page, PAGES), (result, reply.hex())
-        assert failed == {0: first_failed, 6: no_security, 7: no_count}.get(page, no_station), (page, failed)
+        want = {0: first_failed, 6: no_security, 7: no_count}.get(page, no_rxlog if page >= RXLOG_PAGE else no_station)
+        assert failed == want, (page, failed)
         pages.append(reply[8:])
-    return struct.unpack("<9I", pages[0]), b"".join(pages[1:-2]), pages[-2], struct.unpack("<9I", pages[-1])
+    c.rxlog = b"".join(pages[RXLOG_PAGE:])
+    return struct.unpack("<9I", pages[0]), b"".join(pages[1:6]), pages[6], struct.unpack("<9I", pages[7])
 
 
 def counting(c):
@@ -164,6 +171,8 @@ def chip_status(main_path, chip_elf):
     way.on_m2(chip.sent.pop()[1])
     assert chip.eapol(way.m3()) == 1 and way.on_ack(chip.sent.pop()[1])
     secured = chip.iovar(0, bytes(32))[1]
+    record = chip.iovar(0, bytes(32 + RECORD_SIZE))[1]
+    assert record[:32] == secured and struct.unpack_from("<IHH", record, 32) == (0x314C5852, 1, RECORD_SIZE)
     assert chip.configure(op=0) == 0
     return secured, chip.iovar(0, bytes(32))[1]
 
@@ -180,6 +189,7 @@ def test(files, stock, chip=()):
             assert counts == COUNTS, counts
             assert security == c.status + struct.pack("<I", WPA_AUTH), security.hex()
             assert values == (*SETTINGS.values(), 7, 1733, 2), values
+            assert c.rxlog == RECORD.ljust(7 * 36, b"\0"), "the record, not passed on as it is"
             assert station == STATION[:16] + bytes(6) + STATION[22:], "rates, without the router's address"
         assert not c.w.iovars, "a request that changes something"
 
@@ -206,8 +216,13 @@ def test(files, stock, chip=()):
         for name, missing, want in (("switch_sec_cfg", 1, bytes(32) + struct.pack("<I", WPA_AUTH)),
                                     ("wpa_auth", 2, c.status + bytes(4))):
             c.fail = {name: -23}
-            assert report(c, no_security=missing)[2] == want, "leftovers sent after a failed request"
+            assert report(c, no_security=missing, no_rxlog=missing & 1)[2] == want, "leftovers after a failed request"
+            assert c.rxlog == (bytes(252) if missing == 1 else RECORD.ljust(252, b"\0"))
         c.fail = {}
+        c.record = b""  # the normal chip code: a status only
+        report(c, no_rxlog=1)
+        assert c.rxlog == bytes(252)
+        c.record = RECORD
         for c.status, c.wpa_auth in [(x, 0x80) for x in chip] + [(sec_status(keyed=0), 0xC0)]:
             assert report(c)[2] == c.status + struct.pack("<I", c.wpa_auth), "not passed on as it is"
         c.fail = {23: -5}  # a chip that doesn't answer: one request, then as the original
@@ -223,16 +238,17 @@ def test(files, stock, chip=()):
 
 
 def main():
-    if len(sys.argv) != 5:
+    if len(sys.argv) != 6:
         sys.exit(__doc__)
-    main_path, diag_elf, chip_elf, normal_elf = sys.argv[1:]
+    main_path, diag_elf, chip_elf, normal_elf, normal_chip = sys.argv[1:]
     quiet = lambda *_: None
     diag = wlan_patch.run(main_path, diag_elf, chip_elf, say=quiet)
-    normal = wlan_patch.run(main_path, normal_elf, chip_elf, say=quiet)
+    normal = wlan_patch.run(main_path, normal_elf, normal_chip, say=quiet)
     a, b = (wlan_patch.read_nso(files["main"])[1] for files in (diag, normal))
-    places = {at + i & ~3 for (at, x), (_, y) in zip(a, b) for i in range(len(x)) if x[i] != y[i]}
+    firmware = range(wlan_patch.FIRMWARE, wlan_patch.FIRMWARE + wlan_patch.FIRMWARE_SIZE)  # checked by emulate.py
+    places = {at + i & ~3 for (at, x), (_, y) in zip(a, b) for i in range(len(x)) if x[i] != y[i] and at + i not in firmware}
     assert places == {0x62DEC, 0xE5C24}, [hex(p) for p in places]
-    print("ok   Only two instructions differ from the normal build")
+    print("ok   Outside the chip firmware, only two instructions of wlan differ from the normal build")
     stock = {"main": open(main_path, "rb").read()}
     secured, cleared = chip = chip_status(main_path, chip_elf)
     assert struct.unpack("<IHH8B4I", secured)[:3] == (0x43455353, 1, 32)

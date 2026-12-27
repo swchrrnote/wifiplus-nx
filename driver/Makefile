@@ -9,10 +9,13 @@ READELF := $(DEVKITA64)/bin/aarch64-none-elf-readelf
 SIZE    := $(DEVKITA64)/bin/aarch64-none-elf-size
 BUILD   := build
 CHIP    := ../chip/build/wpa3
+# Bytes each chip build takes behind the firmware image: 3 of padding, then code and zeroed data.
+CHIP_CODE_SIZE      := 12823
+CHIP_DIAG_CODE_SIZE := 13519
 
 # -mgeneral-regs-only: our hooks must not touch floating point registers. -mstrict-align: chip memory needs it.
 FLAGS   := -march=armv8-a -mtune=cortex-a57 -mgeneral-regs-only -mstrict-align -mbranch-protection=none -mcmodel=small \
-           -ffreestanding -nostdlib -Wall -Wextra -Werror -DCHIP_CODE_SIZE=12823 -DCHIP_BIN='"$(CHIP).bin"'
+           -ffreestanding -nostdlib -Wall -Wextra -Werror
 CFLAGS  := $(FLAGS) -std=gnu11 -Os -fno-builtin -fno-pic -fno-jump-tables -fno-stack-protector -fno-unwind-tables \
            -fno-asynchronous-unwind-tables -fno-common -fno-tree-loop-distribute-patterns -fstack-usage \
            -ffunction-sections -fdata-sections -Wstack-usage=320
@@ -28,12 +31,23 @@ DIAG_HOOKS := hook_link_report hook_set_mode_diag
 ELFS := $(BUILD)/subsdk0.elf $(BUILD)/subsdk0-diag.elf
 all: $(ELFS)
 
+# start.S carries the chip code: the diagnostic build has its own copy, with the diagnostic chip code.
+$(BUILD)/start.S.o: CFLAGS += -DCHIP_CODE_SIZE=$(CHIP_CODE_SIZE) -DCHIP_BIN='"$(CHIP).bin"'
+$(BUILD)/start-diag.S.o: start.S Makefile $(CHIP)-diag.bin
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -DCHIP_CODE_SIZE=$(CHIP_DIAG_CODE_SIZE) -DCHIP_BIN='"$(CHIP)-diag.bin"' -c $< -o $@
+
+# The start code, with the module header, goes first.
+LINKED = $(filter $(BUILD)/start%,$^) $(filter-out $(BUILD)/start%,$(filter %.o,$^))
+
 # The check stops the build if an absolute address would be stored, because nothing adjusts it at run time.
 $(BUILD)/subsdk0-diag.elf: $(BUILD)/diag.c.o
 $(BUILD)/subsdk0-diag.elf: HOOKS += $(DIAG_HOOKS)
-$(ELFS): $(OBJS) subsdk0.ld
+$(BUILD)/subsdk0.elf: $(BUILD)/start.S.o
+$(BUILD)/subsdk0-diag.elf: $(BUILD)/start-diag.S.o
+$(ELFS): $(filter-out %/start.S.o,$(OBJS)) subsdk0.ld
 	@if $(READELF) -rW $(filter %.o,$^) | grep -E 'R_AARCH64_(ABS|MOVW|TLS|.*GOT)'; then echo "absolute address found"; exit 1; fi
-	$(CC) $(LDFLAGS) $(addprefix -Wl$(comma)-u$(comma),$(HOOKS)) $(filter %.o,$^) -o $@
+	$(CC) $(LDFLAGS) $(addprefix -Wl$(comma)-u$(comma),$(HOOKS)) $(LINKED) -o $@
 	$(SIZE) $@
 
 $(BUILD)/start.S.o: $(CHIP).bin

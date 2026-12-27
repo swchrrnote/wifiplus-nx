@@ -58,6 +58,12 @@ Nine places, 32 bytes. Nothing is removed.
 successful. We make both calls, so no extra patch is needed there. His other patches are for iOS features and are left
 out.
 
+## Diagnostic build
+
+`make` also builds `wpa3-diag.elf`, for the driver's diagnostic build. It has one more hook, at `0x19d180`, which counts
+encrypted management messages (`rxlog.c`). It changes nothing in how they are handled and keeps no addresses. Test:
+`chip/test/rxlog.py`.
+
 ## Building
 
 Needs devkitARM. In the devkitPro MSYS2 shell:

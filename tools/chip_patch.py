@@ -27,6 +27,12 @@ HOOKS = [
     (0x1EA040, "pointer", "switch_a3_rsn_calc_hook", "93e31900"),
     (0x1EA054, "pointer", "switch_a3_rsn_parse_hook", "89eb0200"),
 ]
+# Only in the diagnostic chip build (wpa3-diag.elf), which has this function.
+DIAG_HOOKS = [(0x19D180, "jump", "rxlog_entry", "fdf704ba")]
+
+
+def hooks(symbols):
+    return HOOKS + (DIAG_HOOKS if "rxlog_entry" in symbols else [])
 
 
 def branch(site, target, link):
@@ -78,7 +84,7 @@ def patch(firmware, code, symbols):
     if len(code) > LIMIT:
         raise ValueError("the code is too large")
     out = bytearray(firmware) + bytes(PAYLOAD - BASE - len(firmware)) + code
-    for site, kind, name, original in HOOKS:
+    for site, kind, name, original in hooks(symbols):
         at, target = site - BASE, symbols[name] & ~1
         if firmware[at:at + 4].hex() != original:
             raise ValueError(f"unexpected bytes at {site:#x}")
@@ -98,13 +104,13 @@ def main():
     except (ValueError, KeyError) as e:
         sys.exit(f"Not patched: {e}")
     changed = [i for i in range(len(firmware)) if out[i] != firmware[i]]
-    allowed = {site - BASE + i for site, *_ in HOOKS for i in range(4)}
+    allowed = {site - BASE + i for site, *_ in hooks(symbols) for i in range(4)}
     if not set(changed) <= allowed:
         sys.exit("Not written: something outside the hooks changed")
     with open(sys.argv[3], "xb") as f:  # never overwrite
         f.write(out)
     print(f"original {len(firmware)} bytes, patched {len(out)} bytes, our code {len(code)} bytes")
-    print(f"{len(HOOKS)} hooks, {len(changed)} original bytes changed, none outside the hooks")
+    print(f"{len(hooks(symbols))} hooks, {len(changed)} original bytes changed, none outside the hooks")
     print("sha256", hashlib.sha256(out).hexdigest())
 
 

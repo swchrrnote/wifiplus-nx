@@ -3,12 +3,14 @@
 // The sta_info layout comes from Bruno St John's ios-on-switch-lmao (SwitchWLANCoex.h).
 // The chanspec bits are Broadcom's d11ac layout, as in Linux brcmutil/d11.c.
 #include "wifi.h"
+#include "../../chip/rxlog.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
 #define REPORT_MAGIC 0x314c584eu // NXL1
 #define STATUS_MAGIC 0x43455353u // chip/a3/sec_wire.h
+_Static_assert(sizeof(struct rxlog_record) <= WIFI_RXLOG, "the record fits its pages");
 
 int wifi_feed(WifiRound *r, const uint8_t reply[WIFI_REPLY]) {
     uint32_t magic;
@@ -29,6 +31,9 @@ int wifi_feed(WifiRound *r, const uint8_t reply[WIFI_REPLY]) {
     } else if (page != r->next || pages != r->pages) {
         r->next = 0; // wait for the next round
         return 0;
+    } else if (page >= WIFI_RXLOG_PAGE) {
+        memcpy(r->wifi.rxlog + (page - WIFI_RXLOG_PAGE) * WIFI_PAGE, data, WIFI_PAGE);
+        if (failed) r->no_rxlog = true;
     } else if (page == 2 + WIFI_STATION_PAGES) {
         memcpy(r->wifi.count, data, sizeof(r->wifi.count));
         r->wifi.count_missing = failed;
@@ -43,6 +48,10 @@ int wifi_feed(WifiRound *r, const uint8_t reply[WIFI_REPLY]) {
     if (r->next < r->pages) return 0;
 
     Wifi *w = &r->wifi;
+    struct rxlog_record head;
+    memcpy(&head, w->rxlog, sizeof(head));
+    w->have_rxlog = r->pages == WIFI_PAGES && !r->no_rxlog && head.magic == RXLOG_MAGIC && head.version == RXLOG_VERSION &&
+                    head.size == sizeof(head);
     uint16_t len;
     memcpy(&len, w->sta + 2, 2);
     w->sta_len = r->no_sta ? 0 : len < WIFI_STATION ? len : WIFI_STATION;
@@ -207,6 +216,68 @@ static void packed_line(const Wifi *w, WifiPrint print, const char *name, int am
     }
 }
 
+// What the first bytes after the CCMP header, or in its place, say if they are not encrypted: a category and action of
+// a kind that PMF protects. Block ack (3), SA Query (8), radio measurement (5), WNM (10). Encrypted bytes match these by
+// chance less than once in a thousand.
+static bool plain_action(const uint8_t *b) {
+    return (b[0] == 3 && b[1] <= 2) || (b[0] == 8 && b[1] <= 1) || (b[0] == 5 && b[1] <= 5) || (b[0] == 10 && b[1] <= 27);
+}
+
+static unsigned kept_samples(const struct rxlog_record *r) {
+    return r->actions < RXLOG_SAMPLES ? r->actions : RXLOG_SAMPLES;
+}
+
+enum { DECATTEMPTED = 0x8, DECERROR = 0x10, AT_RXSTATUS1 = 16 }; // d11 receive status, as in Linux brcmsmac
+
+// 1 decrypted with the CCMP header kept, 2 decrypted with it removed, 0 not decrypted, -1 too short to tell.
+static int sample_state(const struct rxlog_sample *s) {
+    if (s->captured >= 4 && !(s->bytes[3] & 0x20) && plain_action(s->bytes)) return 2; // no CCMP "extended IV" bit
+    if (s->captured < RXLOG_CCMP + 2) return -1;
+    return plain_action(s->bytes + RXLOG_CCMP) && !(s->status[AT_RXSTATUS1] & DECERROR) ? 1 : 0;
+}
+
+void wifi_rxlog_verdict(const Wifi *w, char *dst, size_t size) {
+    if (!w || !w->have_rxlog) {
+        snprintf(dst, size, "protected action frames: unknown, decrypted by hardware: unknown");
+        return;
+    }
+    struct rxlog_record r;
+    memcpy(&r, w->rxlog, sizeof(r));
+    unsigned yes = 0, no = 0;
+    for (unsigned i = 0; i < kept_samples(&r); i++) {
+        int state = sample_state(&r.sample[i]);
+        if (state > 0) yes++;
+        else if (state == 0) no++;
+    }
+    snprintf(dst, size, "protected action frames: %u, decrypted by hardware: %s", (unsigned)r.actions,
+             yes && !no ? "yes" : no && !yes ? "no" : "unknown");
+}
+
+static void rxlog_text(const Wifi *w, WifiPrint print) {
+    char verdict[WIFI_VERDICT_LINE];
+    wifi_rxlog_verdict(w, verdict, sizeof(verdict));
+    print("  %s\n", verdict);
+    if (!w->have_rxlog) return;
+    struct rxlog_record r;
+    memcpy(&r, w->rxlog, sizeof(r));
+    print("  undecrypted_drops: %u (%u since this WPA3 join)\n", (unsigned)r.undecrypted,
+          (unsigned)(r.undecrypted - r.undecrypted_at_join));
+    print("  protected_mgmt_frames: %u (not counting authentication)\n", (unsigned)r.total);
+    for (unsigned i = 0; i < 16; i++)
+        if (r.subtype[i]) print("    subtype %u%s: %u\n", i, i == 10 ? " (disassoc)" : i == 12 ? " (deauth)" :
+                                i == 13 ? " (action)" : "", (unsigned)r.subtype[i]);
+    for (unsigned i = 0; i < kept_samples(&r); i++) {
+        const struct rxlog_sample *s = &r.sample[i];
+        char status[2 * RXLOG_STATUS + 1] = {0}, bytes[2 * sizeof(s->bytes) + 1] = {0};
+        for (unsigned j = 0; j < RXLOG_STATUS; j++) snprintf(status + 2 * j, 3, "%02x", s->status[j]);
+        for (unsigned j = 0; j < s->captured && j < sizeof(s->bytes); j++) snprintf(bytes + 2 * j, 3, "%02x", s->bytes[j]);
+        unsigned status1 = s->status[AT_RXSTATUS1] | s->status[AT_RXSTATUS1 + 1] << 8;
+        print("    frame %u: length %u, more %u, htc %u, RxStatus1 0x%04x (decrypt tried %u, error %u)\n", i, s->length,
+              s->more, s->htc, status1, !!(status1 & DECATTEMPTED), !!(status1 & DECERROR));
+        print("      status %s\n      ccmp+body %s\n", status, bytes);
+    }
+}
+
 void wifi_text(const Wifi *w, WifiPrint print) {
     print("wifi (from the diagnostic wlan build):\n");
     char security[WIFI_SECURITY_LINE];
@@ -254,6 +325,7 @@ void wifi_text(const Wifi *w, WifiPrint print) {
     }
     packed_line(w, print, "tx_packets_per_ampdu", WIFI_TXAMPDU, WIFI_TXMPDU);
     packed_line(w, print, "rx_packets_per_ampdu", WIFI_RXAMPDU, WIFI_RXMPDU);
+    rxlog_text(w, print);
     if (!w->sta_len) {
         print("  sta_info: none\n");
         return;

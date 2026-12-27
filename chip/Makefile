@@ -20,6 +20,15 @@ SRCS := boot.S main.c $(addprefix a3/,clock.c crypto_rom.c crypto_symbols.S mfp.
         rx_symbols.S sae.c security.c security_symbols.S supplicant.c util_symbols.S)
 OBJS := $(addprefix $(BUILD)/,$(addsuffix .o,$(SRCS)))
 
+# The diagnostic build also records protected management frames (rxlog.c). Only its main.c differs otherwise.
+DIAG_OBJS := $(filter-out $(BUILD)/main.c.o,$(OBJS)) $(BUILD)/diag/main.c.o $(BUILD)/diag/rxlog.c.o
+
+all: $(BUILD)/wpa3.bin $(BUILD)/wpa3-diag.bin
+
+$(BUILD)/wpa3-diag.bin: $(BUILD)/wpa3-diag.elf
+	$(OBJCOPY) -O binary --gap-fill 0 $< $@
+	$(SIZE) $<
+
 $(BUILD)/wpa3.bin: $(BUILD)/wpa3.elf
 	$(OBJCOPY) -O binary --gap-fill 0 $< $@
 	$(SIZE) $<
@@ -31,7 +40,14 @@ HOOKS := wpa3_attach wpa3_early_attach switch_a3_rx_entry switch_a3_auth_tx_hook
 $(BUILD)/wpa3.elf: $(OBJS) wpa3.ld
 	$(CC) $(LDFLAGS) $(addprefix -Wl$(comma)-u$(comma),$(HOOKS)) $(OBJS) -o $@
 
+$(BUILD)/wpa3-diag.elf: $(DIAG_OBJS) wpa3.ld
+	$(CC) $(LDFLAGS:wpa3.map=wpa3-diag.map) $(addprefix -Wl$(comma)-u$(comma),$(HOOKS) rxlog_entry) $(DIAG_OBJS) -o $@
+
 comma := ,
+
+$(BUILD)/diag/%.o: % rxlog.h
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -DNXWLAN_RXLOG -c $< -o $@
 
 $(BUILD)/%.o: %
 	@mkdir -p $(@D)

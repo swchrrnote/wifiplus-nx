@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Copyright (C) 2026 swchrrnote */
 /* Only in build/subsdk0-diag.elf. Lets the probe app read what the Wi-Fi link really runs at: width, rate, retries,
- * whether the chip secured it with WPA3, and how many packets it puts in one A-MPDU.
+ * whether the chip secured it with WPA3, how many packets it puts in one A-MPDU, and which protected management frames
+ * arrived (chip/rxlog.c).
  *
  * wlan's command 120 has a reply buffer but no code behind it, so it always fails. Here it answers with one page of
  * values per call. It only reads from the chip, only when asked, and only while connected to a router. */
 #include "../chip/a3/sec_wire.h"
+#include "../chip/rxlog.h"
 #include "wlan.h"
 
 enum { STATE_STATION = 3, SUBSTATE_CONNECTED = 2, REPORT_MAGIC = 0x314c584e /* NXL1 */, PAGE_SIZE = 36 };
@@ -19,7 +21,8 @@ struct page { /* the reply to one call, 0x2c bytes */
     uint16_t failed; /* page 0: one bit per value. Other pages: 1 if there is no data */
     uint8_t data[PAGE_SIZE];
 };
-enum { STATION_PAGES = 5, SECURITY_PAGE = 1 + STATION_PAGES, AMPDU_PAGE, PAGES };
+enum { STATION_PAGES = 5, SECURITY_PAGE = 1 + STATION_PAGES, AMPDU_PAGE, RXLOG_PAGE };
+enum { RXLOG_PAGES = (sizeof(struct rxlog_record) + PAGE_SIZE - 1) / PAGE_SIZE, PAGES = RXLOG_PAGE + RXLOG_PAGES };
 enum { NO_STATUS = 1, NO_WPA_AUTH = 2 }; /* what the security page can lack */
 enum { STATUS_SIZE = sizeof(struct switch_a3_sec_status) };
 _Static_assert(STATUS_SIZE + 4 == PAGE_SIZE, "the security page holds the status and wpa_auth");
@@ -31,6 +34,9 @@ static uint8_t answer[DUMP_SIZE + 4]; /* the chip writes here, and the last byte
 static uint8_t station[STATION_PAGES * PAGE_SIZE];
 static uint8_t security[PAGE_SIZE];
 static int security_failed;
+static uint8_t rxlog[RXLOG_PAGES * PAGE_SIZE];
+static int rxlog_failed;
+_Static_assert(STATUS_SIZE + sizeof(struct rxlog_record) <= ANSWER_SIZE, "status and record fit in one answer");
 
 /* Counters in the text of the chip's "dump ampdu", in the order they are sent. */
 static const char counter_names[][12] = {"txampdu",     "txmpdu",     "rxampdu",     "rxmpdu", "txaddbareq",
@@ -88,21 +94,27 @@ static void read_station(const uint8_t *bssid)
         station[i] = station_result != 0 || (i >= STATION_ADDRESS && i < STATION_ADDRESS + 6) ? 0 : answer[i];
 }
 
-static void read_security_value(const char *name, size_t at, size_t len, int missing)
-{
-    if (wlan_iovar_get(chip, name, chip_ifidx, answer, (int)len) != 0)
-        security_failed |= missing;
-    for (size_t i = 0; i < len; i++)
-        security[at + i] = security_failed & missing ? 0 : answer[i];
-}
-
 /* The answer of our code in the chip, passed on as it is (it has counters and flags, no address and no key), then the
- * chip's "wpa_auth" setting. */
+ * chip's "wpa_auth" setting. The same request has room for the record of protected management frames, which follows the
+ * status. A chip without that code leaves other bytes there, so it is used only if it starts as a record does. */
 static void read_security(void)
 {
     security_failed = 0;
-    read_security_value(SWITCH_A3_SEC_IOVAR, 0, STATUS_SIZE, NO_STATUS);
-    read_security_value("wpa_auth", STATUS_SIZE, 4, NO_WPA_AUTH);
+    for (size_t i = 0; i < sizeof answer; i++)
+        answer[i] = 0;
+    if (wlan_iovar_get(chip, SWITCH_A3_SEC_IOVAR, chip_ifidx, answer, STATUS_SIZE + sizeof(struct rxlog_record)) != 0)
+        security_failed |= NO_STATUS;
+    for (size_t i = 0; i < STATUS_SIZE; i++)
+        security[i] = security_failed & NO_STATUS ? 0 : answer[i];
+    uint32_t magic;
+    copy((uint8_t *)&magic, answer + STATUS_SIZE, 4);
+    rxlog_failed = (security_failed & NO_STATUS) || magic != RXLOG_MAGIC;
+    for (size_t i = 0; i < sizeof rxlog; i++)
+        rxlog[i] = !rxlog_failed && i < sizeof(struct rxlog_record) ? answer[STATUS_SIZE + i] : 0;
+    if (wlan_iovar_get(chip, "wpa_auth", chip_ifidx, answer, 4) != 0)
+        security_failed |= NO_WPA_AUTH;
+    for (size_t i = 0; i < 4; i++)
+        security[STATUS_SIZE + i] = security_failed & NO_WPA_AUTH ? 0 : answer[i];
 }
 
 static int is_word(char c)
@@ -210,6 +222,9 @@ int hook_link_report(void *glue, void *message)
     } else if (next_page == SECURITY_PAGE) {
         reply->failed = (uint16_t)security_failed;
         copy(reply->data, security, PAGE_SIZE);
+    } else if (next_page >= RXLOG_PAGE) {
+        reply->failed = (uint16_t)rxlog_failed;
+        copy(reply->data, rxlog + (next_page - RXLOG_PAGE) * PAGE_SIZE, PAGE_SIZE);
     } else if (next_page == AMPDU_PAGE) {
         reply->failed = (uint16_t)counters_failed;
         copy(reply->data, (const uint8_t *)counters, PAGE_SIZE);
