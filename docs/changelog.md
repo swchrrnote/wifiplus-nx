@@ -6,7 +6,7 @@
   current channel and signal on 15.0.0+. Large network buffers now step down to a size Horizon accepts. Masks the router
   address in the connection status.
 - **speedtest**: protocol 2. Compares two ways of receiving UDP and flags UDP results that can't be trusted.
-- First [measurements](findings/measurements.md) from an OLED, on channel 100. Horizon already allows 100-140.
+- First [measurements](findings/measurements.md) from an OLED, on channel 100. Horizon already allows 100-140, and most likely links at 20 MHz.
 
 ## 2026-12-26
 

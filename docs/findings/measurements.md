@@ -1,5 +1,26 @@
 # Measurements
 
+## 2026-12-27: channel width, probe 0.2.0
+
+Same console, channel 100, PC on a 1 Gbit/s cable. Only the router's 5 GHz width setting changed. Figures in Mbit/s.
+
+| Test | Auto 20/40/80, run 1 | Auto 20/40/80, run 2 | 20 MHz only |
+|---|---|---|---|
+| Download, 1 connection, 64 KiB | 54 | 65 | 75 |
+| Download, 1 connection, 1 MiB | 89 | 84 | 98 |
+| Download, 4 connections, 1 MiB | 91 | 76 | 99 |
+| Upload, 1 connection | 31 | 129 | 128 |
+| Upload, 4 connections | 30 | 132 | 127 |
+| Upload, UDP | 127 | 147 | 146 |
+
+- **Forcing 20 MHz cost nothing.** Another device had linked at 1201 Mbit/s on this router's Auto setting, so 80 MHz was
+  on offer. The Switch most likely uses **20 MHz** already. (Medium: the link rate itself was never seen)
+- **UDP upload supports that:** 147 Mbit/s is 85% of the 173 Mbit/s a 20 MHz link can carry, about as high as real data
+  gets. It was the same at both settings.
+- **Download has a second limit.** It reached 76-99 while upload reached about 130 on the same link. Cause unknown:
+  receive handling, CPU or the router.
+- Run 1 had slow, unsteady TCP upload, which did not repeat. Treat it as a one-off.
+
 ## 2026-12-27: channel 100, probe 0.2.0
 
 Same console and PC setup as the run below. Signal -30 to -51 dBm.
@@ -76,5 +97,5 @@ channel, at a 1201 Mbit/s link rate.
 ## Still needed
 
 - A connection on channel 120. It is allowed, but untested.
-- Channel width, from the router or by comparing runs.
+- The actual link rate, from the driver.
 - A wired run, to measure the network stack without Wi-Fi.

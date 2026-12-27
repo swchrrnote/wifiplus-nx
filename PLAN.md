@@ -12,7 +12,7 @@ The research points to three separate problems, and only one needs new driver-le
 | Goal | What seems to block it | Fix to try | Difficulty |
 |---|---|---|---|
 | More channels | Nothing on the tested OLED: 100-140 already work or are allowed | None needed; Phase 4 is on hold | - |
-| More speed | Possibly a 20 MHz channel width, then the network stack | Enable 80 MHz, then tune | Low to medium |
+| More speed | Most likely a 20 MHz channel width ([test](docs/findings/measurements.md)), then a separate download limit | Enable 80 MHz, then tune | Low to medium |
 | WPA3 | Not in the Wi-Fi chip's firmware at all | Port Bruno's on-chip WPA3 code | High |
 
 A full replacement would also have to re-create local multiplayer, sleep, wake and three private Nintendo
@@ -234,7 +234,7 @@ one-hour transfer, 20 cold boots, and a stock sysMMC boot after each session.
 
 ## 7. Still unknown
 
-- Whether Horizon really runs at 20 MHz, and what the two hidden settings do.
+- Why Horizon links at 20 MHz, what limits downloads below that, and what the two hidden settings do.
 - Which country profile your console uses today.
 - Whether passphrases reach `wlan`.
 - Whether Bruno's patch can coexist with Horizon's sleep and local play.
