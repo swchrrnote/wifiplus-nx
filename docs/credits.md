@@ -9,6 +9,7 @@ This project builds on other people's work.
 | `chip/a3/` | Bruno St John, ios-on-switch-lmao, commit `ba7e0fb`, unmodified | [BSD-2-Clause-Patent](../chip/a3/LICENSE) |
 | `chip/boot.S` | Partly adapted from Bruno St John's `bootstrap.S` | [BSD-2-Clause-Patent](../chip/a3/LICENSE) |
 | Hook addresses in `tools/chip_patch.py` | Bruno St John's `image.h` | Credited here and in the file |
+| `loader/nx-wlan-loader.patch` | Changes to Atmosphere's loader, and contains parts of it | GPL-2.0-only, see [LICENSE](../LICENSE) |
 | Message format used by `driver/`, from `chip/a3/sec_wire.h` | Bruno St John | [BSD-2-Clause-Patent](../chip/a3/LICENSE) |
 | `probe/Makefile` | devkitPro libnx application template | Terms of the template |
 
@@ -18,7 +19,7 @@ This project builds on other people's work.
 |---|---|---|
 | [ios-on-switch-lmao](https://github.com/brunostjohn/ios-on-switch-lmao) by Bruno St John | On-chip WPA3 code, firmware function addresses, and the project that inspired this one | Repository GPL-2.0-only; the chip files we studied are BSD-2-Clause-Patent |
 | [Switchbrew](https://switchbrew.org) and its contributors | Service names, command numbers, structures, settings, and the NSO and MOD0 formats | See the site |
-| [Atmosphere](https://github.com/Atmosphere-NX/Atmosphere) by SciresM and contributors | Loader design, `IsActive()`, and the layout of these docs | GPL-2.0-only |
+| [Atmosphere](https://github.com/Atmosphere-NX/Atmosphere) by SciresM and contributors | Our loader is a modified version of theirs, and the layout of these docs | GPL-2.0-only |
 | [hekate](https://github.com/CTCaer/hekate) by CTCaer and contributors | Boot entries | GPL-2.0-only |
 | [switch-l4t-kernel-4.9](https://github.com/CTCaer/switch-l4t-kernel-4.9) and [switchroot](https://gitlab.com/switchroot) | Origin of the firmware copy in Bruno's repository, used to identify ours | See each project |
 | [emuMMC](https://github.com/m4xw/emuMMC) by m4xw | How emuMMC works | GPL-2.0 |

@@ -24,6 +24,10 @@ See [wpa3_chip](components/wpa3_chip.md#building).
 
 See [the driver module](../driver/README.md#build). Build the chip code first.
 
+## Loader
+
+See [the loader](../loader/README.md#build).
+
 ## PC tools
 
 Nothing to build. They need Python 3.9 or newer and no extra packages. On Windows, run them with

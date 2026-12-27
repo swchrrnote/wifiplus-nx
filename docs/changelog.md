@@ -6,6 +6,8 @@
 - **WPA3 emulator test**: the chip code [passes all 13 tests](components/wpa3_test.md) against a simulated router.
 - **WPA3 driver module**: first version, with the [patch tool](../driver/README.md) for `wlan`. Passes its emulator tests,
   reviewed twice. Not run on a console yet.
+- **Loader**: Atmosphere's loader with one addition, which [loads our `wlan` files on emuMMC only](../loader/README.md).
+  Not run on a console yet.
 - **channel_patch**: optional [channels 149-165](components/channel_patch.md) for `U1` consoles, off by default. Not run on a
   console yet.
 - [WPA3 research](findings/wpa3.md): Horizon knows WPA3, but its driver never starts such a connection.

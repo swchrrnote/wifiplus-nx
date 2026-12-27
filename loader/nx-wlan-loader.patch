@@ -1,0 +1,373 @@
+diff --git a/stratosphere/loader/source/ldr_nx_wlan.cpp b/stratosphere/loader/source/ldr_nx_wlan.cpp
+new file mode 100644
+index 0000000..bfa6545
+--- /dev/null
++++ b/stratosphere/loader/source/ldr_nx_wlan.cpp
+@@ -0,0 +1,177 @@
++/*
++ * Copyright (c) Atmosphère-NX
++ * Copyright (c) 2026 swchrrnote
++ *
++ * This program is free software; you can redistribute it and/or modify it
++ * under the terms and conditions of the GNU General Public License,
++ * version 2, as published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
++ * more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++#include <stratosphere.hpp>
++#include "ldr_content_management.hpp"
++#include "ldr_nx_wlan.hpp"
++
++namespace ams::ldr::nx_wlan {
++
++    namespace {
++
++        constexpr const char MountName[]   = "#nx-wlan";
++        constexpr const char DisablePath[] = ENCODE_NX_WLAN_PATH("/disable");
++        constexpr const char StatusPath[]  = ENCODE_NX_WLAN_PATH("/status.txt");
++        static_assert(sizeof(MountName) - 1 <= fs::MountNameLengthMax);
++
++        /* Module id of wlan's main in system version 20.3.0. */
++        constexpr const u8 SupportedModuleId[sizeof(NsoHeader::module_id)] = {
++            0xF5, 0xC4, 0x97, 0x99, 0x9B, 0xF5, 0x52, 0x4E, 0x86, 0xC7, 0x65, 0x76, 0xA8, 0x90, 0xA3, 0x06, 0x6C, 0xC7, 0x9E, 0x6F,
++        };
++
++        /* Our patch tool writes the same id to both files of one run, at the start of a reserved header field. */
++        constexpr size_t PairIdSize = 0x10;
++        static_assert(AMS_OFFSETOF(NsoHeader, reserved_6C) == 0x6C && sizeof(NsoHeader::reserved_6C) >= PairIdSize);
++
++        constexpr size_t StatusSizeMax = 0x40;
++
++        bool IsEmummcActive() {
++            /* NOTE: This asks exosphere the same question as emummc::IsActive(), which can abort and needs a page-aligned */
++            /* stack buffer. Our main thread's stack is only 0x4000 bytes. */
++            u64 type = 0;
++            return R_SUCCEEDED(spl::GetConfig(std::addressof(type), spl::ConfigItem::ExosphereEmummcType)) && type != 0;
++        }
++
++        bool IsSupportedModuleId(const u8 *module_id) {
++            return std::memcmp(module_id, SupportedModuleId, sizeof(SupportedModuleId)) == 0;
++        }
++
++        bool IsSamePair(const NsoHeader &main, const NsoHeader &subsdk0) {
++            constexpr const u8 NoPairId[PairIdSize] = {};
++            return std::memcmp(main.reserved_6C, NoPairId, PairIdSize) != 0 && std::memcmp(main.reserved_6C, subsdk0.reserved_6C, PairIdSize) == 0;
++        }
++
++        bool IsStockMainSupported() {
++            /* Read the module id from the console's own code filesystem, which SD card files can't affect. */
++            fs::FileHandle file;
++            if (R_FAILED(fs::OpenFile(std::addressof(file), ENCODE_CODE_PATH("/main"), fs::OpenMode_Read))) {
++                return false;
++            }
++            ON_SCOPE_EXIT { fs::CloseFile(file); };
++
++            u8 module_id[sizeof(NsoHeader::module_id)];
++            size_t read_size = 0;
++            return R_SUCCEEDED(fs::ReadFile(std::addressof(read_size), file, AMS_OFFSETOF(NsoHeader, module_id), module_id, sizeof(module_id))) &&
++                   read_size == sizeof(module_id) && IsSupportedModuleId(module_id);
++        }
++
++        bool IsStatusUpToDate(const char *status, size_t size) {
++            fs::FileHandle file;
++            if (R_FAILED(fs::OpenFile(std::addressof(file), StatusPath, fs::OpenMode_Read))) {
++                return false;
++            }
++            ON_SCOPE_EXIT { fs::CloseFile(file); };
++
++            s64 file_size = 0;
++            size_t read_size = 0;
++            char current[StatusSizeMax];
++            return R_SUCCEEDED(fs::GetFileSize(std::addressof(file_size), file)) && file_size == static_cast<s64>(size) &&
++                   R_SUCCEEDED(fs::ReadFile(std::addressof(read_size), file, 0, current, size)) && read_size == size &&
++                   std::memcmp(current, status, size) == 0;
++        }
++
++        void WriteStatus(const char *status, size_t size) {
++            /* Don't write to the SD card on every boot when nothing changed. */
++            if (IsStatusUpToDate(status, size)) {
++                return;
++            }
++
++            /* This fails harmlessly if our folder doesn't exist. */
++            R_DISCARD(fs::DeleteFile(StatusPath));
++            if (R_FAILED(fs::CreateFile(StatusPath, size))) {
++                return;
++            }
++
++            fs::FileHandle file;
++            if (R_FAILED(fs::OpenFile(std::addressof(file), StatusPath, fs::OpenMode_Write))) {
++                return;
++            }
++            ON_SCOPE_EXIT { fs::CloseFile(file); };
++
++            /* NOTE: The flush option is required, closing a file with unflushed data aborts. */
++            R_DISCARD(fs::WriteFile(file, 0, status, size, fs::WriteOption::Flush));
++        }
++
++        const char *GetReasonToUseStock() {
++            /* Check that the user hasn't switched us off. If we can't tell, assume they have. */
++            fs::DirectoryEntryType type;
++            if (const Result result = fs::GetEntryType(std::addressof(type), DisablePath); R_SUCCEEDED(result)) {
++                return "disable file found";
++            } else if (!fs::ResultPathNotFound::Includes(result)) {
++                return "SD card error";
++            }
++
++            if (!IsStockMainSupported()) {
++                return "unsupported system version";
++            }
++
++            return nullptr;
++        }
++
++    }
++
++    bool IsCandidate(const ncm::ProgramLocation &loc, const cfg::OverrideStatus &override_status, bool has_argument) {
++        /* NOTE: An argument region would be placed between main and subsdk0. wlan is never given arguments. */
++        return loc.program_id == ncm::SystemProgramId::Wlan && !has_argument && !override_status.IsHbl() &&
++               fssystem::GetExternalCodeFileSystem(loc.program_id) == nullptr && IsEmummcActive();
++    }
++
++    ScopedOverride::ScopedOverride() : m_mounted(false), m_reason(nullptr) {
++        m_mounted = cfg::IsSdCardInitialized() && R_SUCCEEDED(fs::MountSdCard(MountName));
++        if (m_mounted) {
++            m_reason = GetReasonToUseStock();
++        }
++    }
++
++    ScopedOverride::~ScopedOverride() {
++        if (m_mounted) {
++            fs::Unmount(MountName);
++        }
++    }
++
++    Result ScopedOverride::CheckHeaders(const NsoHeader *headers, int count) {
++        if (count != 2) {
++            m_reason = "main or subsdk0 missing";
++        } else if (headers[0].magic != NsoHeader::Magic || headers[1].magic != NsoHeader::Magic) {
++            m_reason = "main or subsdk0 invalid";
++        } else if (!IsSupportedModuleId(headers[0].module_id)) {
++            m_reason = "main is for another version";
++        } else if (!IsSamePair(headers[0], headers[1])) {
++            m_reason = "main and subsdk0 are not a pair";
++        }
++
++        R_UNLESS(m_reason == nullptr, ldr::ResultInvalidNso());
++        R_SUCCEED();
++    }
++
++    void ScopedOverride::ReportResult(Result result) {
++        if (!m_mounted) {
++            return;
++        }
++
++        char status[StatusSizeMax];
++        if (m_reason != nullptr) {
++            util::SNPrintf(status, sizeof(status), "stock: %s\n", m_reason);
++        } else if (R_FAILED(result)) {
++            util::SNPrintf(status, sizeof(status), "stock: loading failed (0x%x)\n", result.GetValue());
++        } else {
++            util::SNPrintf(status, sizeof(status), "active\n");
++        }
++
++        WriteStatus(status, util::Strnlen(status, sizeof(status)));
++    }
++
++}
+diff --git a/stratosphere/loader/source/ldr_nx_wlan.hpp b/stratosphere/loader/source/ldr_nx_wlan.hpp
+new file mode 100644
+index 0000000..237da97
+--- /dev/null
++++ b/stratosphere/loader/source/ldr_nx_wlan.hpp
+@@ -0,0 +1,51 @@
++/*
++ * Copyright (c) Atmosphère-NX
++ * Copyright (c) 2026 swchrrnote
++ *
++ * This program is free software; you can redistribute it and/or modify it
++ * under the terms and conditions of the GNU General Public License,
++ * version 2, as published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
++ * more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++#pragma once
++#include <stratosphere.hpp>
++
++namespace ams::ldr::nx_wlan {
++
++    #define ENCODE_NX_WLAN_PATH(relative) "#nx-wlan:/atmosphere/nx-wlan" relative
++
++    constexpr inline const char MainPath[]    = ENCODE_NX_WLAN_PATH("/exefs/main");
++    constexpr inline const char SubSdk0Path[] = ENCODE_NX_WLAN_PATH("/exefs/subsdk0");
++
++    /* Get whether a launch could be replaced at all. This is false for every program other than wlan. */
++    bool IsCandidate(const ncm::ProgramLocation &loc, const cfg::OverrideStatus &override_status, bool has_argument);
++
++    /* Decides whether one launch of wlan may use our files, and keeps the SD card mounted while it does. */
++    /* The base code filesystem must be mounted. Nothing here aborts: any error means the stock files are used. */
++    class ScopedOverride {
++        NON_COPYABLE(ScopedOverride);
++        NON_MOVEABLE(ScopedOverride);
++        private:
++            bool m_mounted;
++            const char *m_reason;
++        public:
++            ScopedOverride();
++            ~ScopedOverride();
++
++            bool IsAllowed() const { return m_mounted && m_reason == nullptr; }
++
++            /* Check the headers that were read from our files. They must be exactly main, then subsdk0. */
++            Result CheckHeaders(const NsoHeader *headers, int count);
++
++            /* Write what happened to the status file, if possible. */
++            void ReportResult(Result result);
++    };
++
++}
+diff --git a/stratosphere/loader/source/ldr_process_creation.cpp b/stratosphere/loader/source/ldr_process_creation.cpp
+index 8ba4fac..f05449c 100644
+--- a/stratosphere/loader/source/ldr_process_creation.cpp
++++ b/stratosphere/loader/source/ldr_process_creation.cpp
+@@ -19,6 +19,7 @@
+ #include "ldr_development_manager.hpp"
+ #include "ldr_launch_record.hpp"
+ #include "ldr_meta.hpp"
++#include "ldr_nx_wlan.hpp"
+ #include "ldr_patcher.hpp"
+ #include "ldr_process_creation.hpp"
+ #include "ldr_ro_manager.hpp"
+@@ -90,6 +91,18 @@ namespace ams::ldr {
+             return NsoPaths[idx];
+         }
+ 
++        /* When using our wlan files, only main and subsdk0 are loaded, and never from anywhere else. */
++        constexpr const char *GetNsoPath(size_t idx, bool use_nx_wlan) {
++            if (!use_nx_wlan) {
++                return GetNsoPath(idx);
++            }
++            switch (idx) {
++                case Nso_Main:    return nx_wlan::MainPath;
++                case Nso_SubSdk0: return nx_wlan::SubSdk0Path;
++                default:          return nullptr;
++            }
++        }
++
+         struct ProcessInfo {
+             os::NativeHandle process_handle;
+             uintptr_t code_address;
+@@ -183,7 +196,7 @@ namespace ams::ldr {
+             return static_cast<Acid::PoolPartition>((meta->acid->flags & Acid::AcidFlag_PoolPartitionMask) >> Acid::AcidFlag_PoolPartitionShift);
+         }
+ 
+-        Result LoadAutoLoadHeaders(AutoLoadModuleContext &ctx, u32 acid_flags) {
++        Result LoadAutoLoadHeaders(AutoLoadModuleContext &ctx, u32 acid_flags, bool use_nx_wlan) {
+             /* Clear NSOs. */
+             std::memset(g_nso_headers, 0, sizeof(g_nso_headers));
+             ctx.headers      = g_nso_headers;
+@@ -212,8 +225,13 @@ namespace ams::ldr {
+                         break;
+                 }
+ 
++                const char * const nso_path = GetNsoPath(i, use_nx_wlan);
++                if (nso_path == nullptr) {
++                    continue;
++                }
++
+                 fs::FileHandle file;
+-                if (R_SUCCEEDED(fs::OpenFile(std::addressof(file), GetNsoPath(i), fs::OpenMode_Read))) {
++                if (R_SUCCEEDED(fs::OpenFile(std::addressof(file), nso_path, fs::OpenMode_Read))) {
+                     ON_SCOPE_EXIT { fs::CloseFile(file); };
+ 
+                     /* Read NSO header. */
+@@ -755,7 +773,7 @@ namespace ams::ldr {
+             R_SUCCEED();
+         }
+ 
+-        Result LoadAutoLoadModules(const ProcessInfo *process_info, const AutoLoadModuleContext &ctx, const ArgumentStore::Entry *argument) {
++        Result LoadAutoLoadModules(const ProcessInfo *process_info, const AutoLoadModuleContext &ctx, const ArgumentStore::Entry *argument, bool use_nx_wlan) {
+             /* Load each NSO. */
+             const uintptr_t total_end = process_info->code_address + process_info->total_size;
+ 
+@@ -764,10 +782,10 @@ namespace ams::ldr {
+                 const bool is_zbic    = (ctx.headers[i].flags & NsoHeader::Flag_UseZbicCompression) != 0;
+                 const size_t map_size = is_zbic ? (total_end - process_info->nso_address[i]) : process_info->nso_size[i];
+ 
+-                AMS_LOG("[ldr] module[%d]: idx=%d, path='%s', zbic=%d\n", i, (int)nso_idx, GetNsoPath(nso_idx), is_zbic);
++                AMS_LOG("[ldr] module[%d]: idx=%d, path='%s', zbic=%d\n", i, (int)nso_idx, GetNsoPath(nso_idx, use_nx_wlan), is_zbic);
+ 
+                 fs::FileHandle file;
+-                R_TRY(fs::OpenFile(std::addressof(file), GetNsoPath(nso_idx), fs::OpenMode_Read));
++                R_TRY(fs::OpenFile(std::addressof(file), GetNsoPath(nso_idx, use_nx_wlan), fs::OpenMode_Read));
+                 ON_SCOPE_EXIT { fs::CloseFile(file); };
+ 
+                 R_TRY(LoadAutoLoadModule(process_info->process_handle, file, ctx.headers + i,
+@@ -797,7 +815,7 @@ namespace ams::ldr {
+             R_SUCCEED();
+         }
+ 
+-        Result CreateProcessAndLoadAutoLoadModules(ProcessInfo *out, const Meta *meta, const AutoLoadModuleContext &ctx, const ArgumentStore::Entry *argument, u32 flags, os::NativeHandle resource_limit) {
++        Result CreateProcessAndLoadAutoLoadModules(ProcessInfo *out, const Meta *meta, const AutoLoadModuleContext &ctx, const ArgumentStore::Entry *argument, u32 flags, os::NativeHandle resource_limit, bool use_nx_wlan) {
+             /* Get CreateProcessParameter. */
+             svc::CreateProcessParameter param;
+             R_TRY(GetCreateProcessParameter(std::addressof(param), meta, flags, resource_limit));
+@@ -815,7 +833,25 @@ namespace ams::ldr {
+             ON_RESULT_FAILURE { R_DISCARD(svc::CloseHandle(process_handle)); };
+ 
+             /* Load all auto load modules. */
+-            R_RETURN(LoadAutoLoadModules(out, ctx, argument));
++            R_RETURN(LoadAutoLoadModules(out, ctx, argument, use_nx_wlan));
++        }
++
++        /* Try to create wlan from our files. On failure nothing is left behind, and the caller uses the normal path. */
++        Result CreateProcessFromNxWlan(ProcessInfo *out, AutoLoadModuleContext &ctx, const Meta *meta, u32 flags, os::NativeHandle resource_limit) {
++            nx_wlan::ScopedOverride nx_wlan_override;
++
++            const Result result = [&]() -> Result {
++                R_UNLESS(nx_wlan_override.IsAllowed(), ldr::ResultInvalidNso());
++
++                R_TRY(LoadAutoLoadHeaders(ctx, meta->acid->flags, true));
++                R_TRY(nx_wlan_override.CheckHeaders(ctx.headers, ctx.nso_count));
++                R_TRY(CheckAutoLoad(ctx, meta->acid->flags));
++
++                R_RETURN(CreateProcessAndLoadAutoLoadModules(out, meta, ctx, nullptr, flags, resource_limit, true));
++            }();
++
++            nx_wlan_override.ReportResult(result);
++            R_RETURN(result);
+         }
+ 
+     }
+@@ -856,13 +892,14 @@ namespace ams::ldr {
+         }
+ 
+         /* Load, validate NSO headers. */
++        /* Then, actually create the process and load NSOs into process memory. */
+         AutoLoadModuleContext ctx;
+-        R_TRY(LoadAutoLoadHeaders(ctx, meta.acid->flags));
+-        R_TRY(CheckAutoLoad(ctx, meta.acid->flags));
+-
+-        /* Actually create the process and load NSOs into process memory. */
+         ProcessInfo info;
+-        R_TRY(CreateProcessAndLoadAutoLoadModules(std::addressof(info), std::addressof(meta), ctx, argument, flags, resource_limit));
++        if (!nx_wlan::IsCandidate(loc, override_status, argument != nullptr) || R_FAILED(CreateProcessFromNxWlan(std::addressof(info), ctx, std::addressof(meta), flags, resource_limit))) {
++            R_TRY(LoadAutoLoadHeaders(ctx, meta.acid->flags, false));
++            R_TRY(CheckAutoLoad(ctx, meta.acid->flags));
++            R_TRY(CreateProcessAndLoadAutoLoadModules(std::addressof(info), std::addressof(meta), ctx, argument, flags, resource_limit, false));
++        }
+ 
+         /* Register NSOs with the RoManager. */
+         {
