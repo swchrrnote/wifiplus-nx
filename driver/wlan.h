@@ -19,6 +19,10 @@ int wlan_set_mode_param(void *wl, const char *ifname, int ifidx);
 int wlan_iovar_set(void *wl, const char *name, int ifidx, const void *buffer, int len);
 int wlan_iovar_set_int(void *wl, const char *name, int value, int ifidx);
 int wlan_iovar_get(void *wl, const char *name, int ifidx, void *buffer, int len);
+/* The same with an argument. The chip's answer replaces the whole buffer, which must also hold name and argument. */
+int wlan_iovar_get_with(void *wl, const char *name, const void *arg, int arg_len, void *buffer, int len, int ifidx);
+int wlan_ioctl(void *wl, int command, void *buffer, int len, int set, int ifidx);
+int wlan_command_120(void *glue, void *message);
 void *wlan_memcpy(void *to, const void *from, size_t len);
 
 enum {
@@ -63,6 +67,11 @@ enum {
     EVENT_ADDRESS = 0x22,
     EVENT_IFIDX = 0x39,
     EVENT_DATA = 0x3a,
+    /* the state of the whole module, and a command on its way to the thread that owns it. Only used by diag.c */
+    GLUE_STATE = 0x318,
+    GLUE_SUBSTATE = 0x31c,
+    MESSAGE_DATA = 0x08,
+    MESSAGE_RESULT = 0x40,
     /* bus object */
     BUS_RAM_SIZE = 0x48,
     BUS_RAM_BASE = 0x21c,

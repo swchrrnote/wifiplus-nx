@@ -14,6 +14,8 @@
 - [WPA3 and sleep](findings/wpa3_and_sleep.md): a WPA3-only build is about 13 KB and needs nothing removed.
 - Found why a European OLED can't see channels 149-165: its code `U1` selects a Japanese profile. See
   [channels](findings/channels.md).
+- **Diagnostic `wlan` build**: [reports the real width and link rates](../driver/README.md) to the probe. Not run on a console
+  yet.
 - **probe 0.5.0** and **speedtest**: show the real channel width, link rates and retries, if the diagnostic `wlan` build is
   installed. Not run on a console yet.
 - **Channel width**: the driver does ask for 80 MHz, and the country profile allows it. See [wlan](findings/wlan_module.md).

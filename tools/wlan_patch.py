@@ -9,6 +9,8 @@
 a patched "main" and our add-on module "subsdk0". Nothing is ever overwritten.
 The output contains Nintendo's and Cypress's code: never share or commit it.
 
+With build/subsdk0-diag.elf instead, the probe app can also read the real channel width and link rate.
+
 --channels-149 is off by default. It lets a console with factory code U1 see and join 5 GHz channels 149-165, which
 Nintendo does not declare for the EU OLED: using it is your own responsibility, see docs/components/channel_patch.md.
 
@@ -49,6 +51,11 @@ HOOKS = [
 # Only with --channels-149: local play must never be hosted on the added channels.
 CHANNEL_HOOKS = [
     (0x0EFE50, "b804ff97", "call", "hook_host_frequency", "no local play hosting on 5745 MHz and above"),
+]
+# Only if the add-on is the diagnostic build (subsdk0-diag.elf), which has these functions.
+DIAGNOSTIC_HOOKS = [
+    (0x0E5C24, "87040094", "call", "hook_link_report", "command 120: report width, rate and retries"),
+    (0x062DEC, "2d220094", "call", "hook_set_mode_diag", "a mode is opened"),  # goes on to hook_set_mode
 ]
 ORIGINALS = {"hook_receive_eapol": "wlan_receive_eapol"}  # how entry hooks go on
 
@@ -176,7 +183,11 @@ def patch_main(segments, driver, symbols, chip_elf, channels_149=False):
     text, data = bytearray(segments[0][1]), bytearray(segments[2][1])
     changes = []
     driver_end = symbols["module_text_end"]
-    for site, original, kind, name, note in HOOKS + (CHANNEL_HOOKS if channels_149 else []):
+    hooks = HOOKS + (CHANNEL_HOOKS if channels_149 else [])
+    if "hook_link_report" in symbols:
+        replaced = {site for site, *_ in DIAGNOSTIC_HOOKS}
+        hooks = [hook for hook in hooks if hook[0] not in replaced] + DIAGNOSTIC_HOOKS
+    for site, original, kind, name, note in hooks:
         if text[site:site + 4].hex() != original:
             raise Refused(f"unexpected instruction at {site:#x}")
         target = symbols[name]

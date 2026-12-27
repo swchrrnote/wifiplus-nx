@@ -16,18 +16,24 @@ FLAGS   := -march=armv8-a -mtune=cortex-a57 -mgeneral-regs-only -mstrict-align -
 CFLAGS  := $(FLAGS) -std=gnu11 -Os -fno-builtin -fno-pic -fno-jump-tables -fno-stack-protector -fno-unwind-tables \
            -fno-asynchronous-unwind-tables -fno-common -fno-tree-loop-distribute-patterns -fstack-usage \
            -ffunction-sections -fdata-sections -Wstack-usage=320
-LDFLAGS := $(FLAGS) -static -T subsdk0.ld -Wl,--build-id=none,--gc-sections,--fatal-warnings,--orphan-handling=error \
-           -Wl,-Map,$(BUILD)/subsdk0.map
+LDFLAGS  = $(FLAGS) -static -T subsdk0.ld -Wl,--build-id=none,--gc-sections,--fatal-warnings,--orphan-handling=error \
+           -Wl,-Map,$(@:.elf=.map)
 
 HOOKS := hook_parse_rsn hook_scan_copy hook_associate hook_before_join hook_chip_event hook_firmware_loaded \
          hook_receive_eapol hook_wake_on_wlan hook_set_mode hook_host_frequency
 comma := ,
 OBJS  := $(addprefix $(BUILD)/,start.S.o rsn.c.o driver.c.o)
 
+DIAG_HOOKS := hook_link_report hook_set_mode_diag
+ELFS := $(BUILD)/subsdk0.elf $(BUILD)/subsdk0-diag.elf
+all: $(ELFS)
+
 # The check stops the build if an absolute address would be stored, because nothing adjusts it at run time.
-$(BUILD)/subsdk0.elf: $(OBJS) subsdk0.ld
-	@if $(READELF) -rW $(OBJS) | grep -E 'R_AARCH64_(ABS|MOVW|TLS|.*GOT)'; then echo "absolute address found"; exit 1; fi
-	$(CC) $(LDFLAGS) $(addprefix -Wl$(comma)-u$(comma),$(HOOKS)) $(OBJS) -o $@
+$(BUILD)/subsdk0-diag.elf: $(BUILD)/diag.c.o
+$(BUILD)/subsdk0-diag.elf: HOOKS += $(DIAG_HOOKS)
+$(ELFS): $(OBJS) subsdk0.ld
+	@if $(READELF) -rW $(filter %.o,$^) | grep -E 'R_AARCH64_(ABS|MOVW|TLS|.*GOT)'; then echo "absolute address found"; exit 1; fi
+	$(CC) $(LDFLAGS) $(addprefix -Wl$(comma)-u$(comma),$(HOOKS)) $(filter %.o,$^) -o $@
 	$(SIZE) $@
 
 $(BUILD)/start.S.o: $(CHIP).bin
@@ -39,4 +45,4 @@ $(BUILD)/%.o: % Makefile $(wildcard *.h)
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: clean
+.PHONY: all clean

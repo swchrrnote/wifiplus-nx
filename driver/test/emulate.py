@@ -1019,7 +1019,8 @@ class Tests:
         _, ours, _ = wlan_patch.read_nso(self.patched)
         _, plain, _ = wlan_patch.read_nso(self.original)
         text = [i for i, (a, b) in enumerate(zip(ours[0][1], plain[0][1])) if a != b]
-        assert set(text) <= {site + i for site, *_ in wlan_patch.HOOKS for i in range(4)}
+        hooks = wlan_patch.HOOKS + (wlan_patch.DIAGNOSTIC_HOOKS if "hook_link_report" in self.symbols else [])
+        assert set(text) <= {site + i for site, *_ in hooks for i in range(4)}
         assert ours[1][1] == plain[1][1]
         code, symbols = chip_patch.load_elf(self.chip_elf)
         want = chip_patch.patch(self.firmware, code, symbols)[:FIRMWARE_SIZE]
