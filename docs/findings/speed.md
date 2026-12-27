@@ -53,7 +53,7 @@ In the emulator, from the options to the requests to the chip (`driver/test/widt
 
 At 80 MHz, WPA3 reached only 30-50 Mbit/s with the same link rate, and idle pings took up to 104 ms. That speed is typical
 when each packet is sent on its own instead of many packed together (A-MPDU). With WPA3, the messages that switch packing on
-must be encrypted, so a fault there would explain it. (Low: not measured yet)
+must be encrypted, so a fault there would explain it. [Three rounds](console_tests.md) fit that, but don't prove it. (Medium)
 
 ## What limits WPA2 now
 

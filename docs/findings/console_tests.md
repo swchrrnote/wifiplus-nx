@@ -2,6 +2,26 @@
 
 What our builds did on a real console. OLED, HOS 20.3.0, Atmosphere 1.12.3, emuMMC.
 
+## 2026-12-27: 80 MHz, WPA2 against WPA3
+
+Three rounds each, median with the range, in Mbit/s. Channel 100, -34 dBm, same link rates in both.
+
+| Test | WPA2 | WPA3 |
+|---|---|---|
+| Download, 1 connection, 64 KiB buffer | 121 (118-123) | 33 (33-36) |
+| Download, 1 connection, 1 MiB buffer | **234** (233-237) | 35 (34-37) |
+| Download, 4 connections | 218 (197-235) | 37 (35-38) |
+| Upload, 1 connection | **273** (269-291) | 31 (29-31) |
+| Upload, 4 connections | 269 (253-279) | 29 (28-30) |
+| Upload, UDP | 134 | 49 |
+| Idle ping, middle and worst | 2 ms, 4 ms | 2 ms, **207 ms** |
+
+- **WPA3 is about 7 times slower, every time,** with no failed or repeated packets reported. (High)
+- UDP upload on WPA3 is about 4,100 packets a second, or 0.24 ms for each. That is what a packet sent on its own takes with all
+  its waiting and confirmation. (Medium: it fits missing aggregation, but doesn't prove it)
+- The worst pings are one or two beacon intervals of 102 ms, so power saving probably plays a part too. (Low)
+- The chip refuses `dump ampdu` with -23, so its counters can't be read that way.
+
 ## 2026-12-27: 80 MHz
 
 The diagnostic build plus `--80mhz`. Same console, router, channel 100 and cabled PC as below. One run each, in Mbit/s.
