@@ -23,11 +23,28 @@ Names and command numbers come from Switchbrew. Most reply formats are undocumen
 
 | Command | Why |
 |---|---|
-| `nifm` 38, `GetAllowedChannels` | The channel list Horizon really uses |
-| `nifm` 36, `GetCurrentAccessPoint` | Details of the current router |
+| `nifm` 38, `GetAllowedChannels` | The channel list Horizon really uses. On 20.3.0: type-0x6 output buffer of u16, returns the count |
+| `nifm` 36, `GetCurrentAccessPoint` | Details of the current router. On 20.3.0: type-0x1A buffer, 0x34 bytes |
+| `nifm` 35, `GetScanData` | Scan results: the same 0x34-byte entries, returns the count |
 | `wlan` 94, `GetAllowedChannels` | The same list from the driver |
-| `wlan` 105, `GetConnectionStatus` | Current channel |
+| `wlan` 105, `GetConnectionStatus` | Current channel, at offset 6 of a 0x34-byte reply on 20.3.0 |
+| `wlan` 106, `GetRssiAndSignalLevel` | Signal in dBm, then bars |
 | `wlan` 202, `GetTxPower` (17.0.0+) | Could help prove a power cap |
+
+### Access point entry (20.3.0)
+
+Worked out from the probe's data.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0x0 | 0x21 | Network name: length, then 32 bytes |
+| 0x21 | 6 | Router address |
+| 0x28 | 4 | Signal in dBm |
+| 0x2C | 1 | Bars |
+| 0x2E | 2 | Channel |
+| 0x30 | 1 | Authentication (6 = WPA2-PSK) |
+| 0x31 | 1 | Encryption (4 = AES) |
+| 0x32 | 2 | Unknown |
 
 ## Settings (`wlan_config`)
 

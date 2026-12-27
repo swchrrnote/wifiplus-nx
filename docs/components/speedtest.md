@@ -3,7 +3,7 @@
 `tools/speedtest.py` runs on the PC, drives the speed tests and saves the results. For how to use it, see
 [Taking measurements](../measuring.md).
 
-**State:** tested against a simulated Switch on the same PC. Not yet used with a console.
+**State:** works with an OLED. UDP download figures are not reliable yet.
 
 ## Tests
 
@@ -13,7 +13,8 @@
 | `tcp_down_1_default_buffer` | Download with Horizon's starting buffer size |
 | `tcp_down_1`, `tcp_down_4` | Download with large buffers, 1 and 4 connections |
 | `tcp_up_1`, `tcp_up_4` | Upload, 1 and 4 connections |
-| `udp_down_100` to `udp_down_600` | How much arrives when sending at a fixed rate |
+| `udp_down_100` to `udp_down_400` | How much arrives when sending at a fixed rate |
+| `udp_down_100_unbatched` | The same, receiving one packet per call |
 | `udp_up` | Fastest upload without TCP |
 
 TCP averages skip the first second, while the connection is still speeding up.
@@ -25,7 +26,7 @@ TCP averages skip the first second, while the connection is still speeding up.
 - UDP much faster than TCP points to the network stack. The app itself could also be the limit, so compare with a wired
   run.
 
-## Protocol 1
+## Protocol 2
 
 The PC opens every connection, so it needs no incoming firewall rule.
 
@@ -38,11 +39,11 @@ The PC opens every connection, so it needs no incoming firewall rule.
 | Command | Switch does |
 |---|---|
 | `HELLO` | Returns name, version and protocol number |
-| `LINK` | Returns connection type, bars and dock state |
+| `LINK` | Returns connection type, channel, signal and dock state |
 | `REPORT` | Returns `{"length": n}`, then `n` bytes of report text |
-| `TCPDOWN streams secs buffer` | Accepts the streams and measures what it receives. Buffer 0 means default |
+| `TCPDOWN streams secs buffer` | Accepts the streams and measures what it receives. Buffer 0 means default; otherwise halved until Horizon accepts it |
 | `TCPUP streams secs buffer` | Accepts the streams and sends; the PC measures |
-| `UDPDOWN secs` | Counts packets until the PC sends `SENT n` |
+| `UDPDOWN secs batch` | Counts packets until the PC sends `SENT n` |
 | `UDPUP secs` | Waits for a `HELLO` packet, then sends to that address |
 | `ECHO` | Returns each packet until the PC sends `DONE` |
 

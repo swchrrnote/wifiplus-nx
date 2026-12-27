@@ -88,6 +88,27 @@ static void probe(Service *s, u32 cmd, u32 attr, void *buf, size_t size, Probe *
     if (r.num_statics) p->static_size = r.statics[0].size;
 }
 
+// nifm closes the whole session when it dislikes a request, so every experimental call gets a
+// session of its own and the one libnx uses stays healthy.
+static Result general_open(Service *g) {
+    Service st;
+    Result rc = smGetService(&st, "nifm:s");
+    if (R_FAILED(rc)) return rc;
+    const u64 reserved = 0;
+    rc = serviceDispatchIn(&st, 5, reserved, .in_send_pid = true, .out_num_objects = 1, .out_objects = g);
+    serviceClose(&st);
+    return rc;
+}
+
+static void nifm_probe(u32 cmd, u32 attr, void *buf, size_t size, Probe *p) {
+    Service g = {0};
+    memset(p, 0, sizeof(*p));
+    p->rc = general_open(&g);
+    if (R_FAILED(p->rc)) return;
+    probe(&g, cmd, attr, buf, size, p);
+    serviceClose(&g);
+}
+
 // How much of a 0xA5-filled buffer was written.
 static size_t extent(const u8 *b, size_t n) {
     while (n && b[n - 1] == 0xA5) n--;
@@ -105,14 +126,22 @@ static void dump_probe(const char *name, const Probe *p, const u8 *buf, size_t s
     }
 }
 
+// s == NULL means nifm, on its own session.
 static void dump_channels(const char *name, Service *s, u32 cmd) {
+    static const struct { u32 attr; size_t count; } shape[] = {
+        { SfBufferAttr_HipcPointer | SfBufferAttr_Out, 0x26 }, // the count nifm itself uses
+        { SfBufferAttr_HipcPointer | SfBufferAttr_Out, 0x40 },
+        { SfBufferAttr_HipcMapAlias | SfBufferAttr_Out, 0x40 },
+    };
     u16 ch[0x40];
     Probe p;
-    size_t size = sizeof(ch);
-    probe(s, cmd, SfBufferAttr_HipcPointer | SfBufferAttr_Out, ch, size, &p);
-    if (R_FAILED(p.rc)) { // nifm itself uses 0x26 entries
-        size = 0x26 * 2;
-        probe(s, cmd, SfBufferAttr_HipcPointer | SfBufferAttr_Out, ch, size, &p);
+    size_t size = 0;
+    for (size_t i = 0; i < sizeof(shape) / sizeof(*shape); i++) {
+        size = shape[i].count * 2;
+        if (s) probe(s, cmd, shape[i].attr, ch, size, &p);
+        else nifm_probe(cmd, shape[i].attr, ch, size, &p);
+        if (R_SUCCEEDED(p.rc)) break;
+        out("%s: shape %zu rejected, rc=0x%x\n", name, i, p.rc);
     }
     out("%s rc=0x%x", name, p.rc);
     if (R_FAILED(p.rc)) { out("\n"); ui_log("%s: error 0x%x", name, p.rc); return; }
@@ -234,27 +263,54 @@ static void system_section(void) {
     if (R_FAILED(rc)) out("module ids unavailable: 0x%x\n", rc);
 }
 
+// 15.0.0+: ask the driver for the channel and signal. Works on 20.3.0; the layout is only
+// known for that reply size, so anything else is left alone.
+static bool driver_link(u32 *channel, s32 *rssi, u8 raw[0x34]) {
+    Service root = {0}, svc = {0};
+    Probe p;
+    bool ok = false;
+    if (hosversionBefore(15, 0, 0) || R_FAILED(smGetService(&root, "wlan"))) return false;
+    if (R_SUCCEEDED(serviceDispatch(&root, 0, .out_num_objects = 1, .out_objects = &svc))) {
+        probe(&svc, 105, 0, NULL, 0, &p);
+        if (R_SUCCEEDED(p.rc) && p.raw_size == 0x34) {
+            u16 ch;
+            memcpy(&ch, p.raw + 6, 2);
+            memcpy(raw, p.raw, 0x34);
+            *channel = ch;
+            probe(&svc, 106, 0, NULL, 0, &p);
+            if (R_SUCCEEDED(p.rc)) { memcpy(rssi, p.raw, 4); ok = true; }
+        }
+        serviceClose(&svc);
+    }
+    serviceClose(&root);
+    return ok;
+}
+
+// "fields" is only the part before the network name; the rest holds the SSID and router address.
 void report_link_line(char *dst, size_t size) {
     NifmInternetConnectionType type = 0;
     NifmInternetConnectionStatus st = 0;
     u32 bars = 0;
     Result rc = nifmGetInternetConnectionStatus(&type, &bars, &st);
     s32 rssi = 0;
-    bool have_rssi = false;
+    u32 channel = 0;
+    u8 raw[0x34] = {0};
+    bool have_rssi = driver_link(&channel, &rssi, raw);
     if (hosversionBefore(15, 0, 0) && R_SUCCEEDED(wlaninfInitialize())) {
         have_rssi = R_SUCCEEDED(wlaninfGetRSSI(&rssi));
         wlaninfExit();
     }
     char rs[16] = "null";
     if (have_rssi) snprintf(rs, sizeof(rs), "%d", rssi);
-    snprintf(dst, size, "{\"rc\":%u,\"type\":\"%s\",\"bars\":%u,\"status\":%d,\"rssi\":%s,\"docked\":%s}",
+    snprintf(dst, size, "{\"rc\":%u,\"type\":\"%s\",\"bars\":%u,\"status\":%d,\"rssi\":%s,\"channel\":%u,"
+        "\"fields\":\"%02x%02x%02x%02x%02x%02x%02x%02x\",\"docked\":%s}",
         rc, type == NifmInternetConnectionType_WiFi ? "wifi" : type == NifmInternetConnectionType_Ethernet ? "lan" : "none",
-        bars, st, rs, appletGetOperationMode() == AppletOperationMode_Console ? "true" : "false");
+        bars, st, rs, channel, raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7], appletGetOperationMode() == AppletOperationMode_Console ? "true" : "false");
 }
 
 static void link_section(void) {
     out("\n== link ==\n");
-    char line[192];
+    char line[320];
     report_link_line(line, sizeof(line));
     out("status: %s\n", line);
     ui_log("Link: %s", line);
@@ -272,28 +328,30 @@ static void link_section(void) {
     }
     explicit_bzero(&prof, sizeof(prof));
 
-    Service *g = nifmGetServiceSession_GeneralService();
-    if (hosversionAtLeast(6, 0, 0)) dump_channels("nifm allowed channels", g, 38);
+    if (hosversionAtLeast(6, 0, 0)) dump_channels("nifm allowed channels", NULL, 38);
 
     u8 *buf = memalign(0x1000, 0x1000);
     if (!buf) return;
     Probe p;
-    probe(g, hosversionAtLeast(4, 0, 0) ? 36 : 13, SfBufferAttr_HipcPointer | SfBufferAttr_Out | SfBufferAttr_FixedSize, buf, 0x400, &p);
+    nifm_probe(hosversionAtLeast(4, 0, 0) ? 36 : 13, SfBufferAttr_HipcPointer | SfBufferAttr_Out | SfBufferAttr_FixedSize, buf, 0x400, &p);
     dump_probe("nifm current access point", &p, buf, 0x400);
-    probe(g, 32, SfBufferAttr_HipcMapAlias | SfBufferAttr_Out | SfBufferAttr_FixedSize, buf, 0x1000, &p);
+    nifm_probe(32, SfBufferAttr_HipcMapAlias | SfBufferAttr_Out | SfBufferAttr_FixedSize, buf, 0x1000, &p);
     dump_probe("nifm telemetry", &p, buf, 0x1000);
     explicit_bzero(buf, 0x1000);
     free(buf);
 }
 
-static void scan_section(void) {
+void report_scan(void) {
+    if (!s_nifm) return;
     out("\n== scan ==\n");
     ui_log("Scanning for networks (as the settings screen does)...");
-    Service *g = nifmGetServiceSession_GeneralService();
-    Service req = {0};
-    Result rc = serviceDispatch(g, 2, .out_num_objects = 1, .out_objects = &req);
-    out("create rc=0x%x\n", rc);
+    Service g = {0}, req = {0};
+    Result rc = general_open(&g);
+    out("session rc=0x%x\n", rc);
     if (R_FAILED(rc)) return;
+    rc = serviceDispatch(&g, 2, .out_num_objects = 1, .out_objects = &req);
+    out("create rc=0x%x\n", rc);
+    if (R_FAILED(rc)) { serviceClose(&g); return; }
     rc = serviceDispatch(&req, 0);
     out("submit rc=0x%x\n", rc);
     if (R_SUCCEEDED(rc)) {
@@ -307,6 +365,7 @@ static void scan_section(void) {
         out("finished=%d after=%d00ms result=0x%x\n", !busy, i, rc);
     }
     serviceClose(&req);
+    serviceClose(&g);
 
     u8 *buf = memalign(0x1000, SCAN_BUF);
     if (!buf) return;
@@ -314,7 +373,7 @@ static void scan_section(void) {
     for (int i = 0; i < 2; i++) {
         if (cmds[i] == 47 && hosversionBefore(19, 0, 0)) continue;
         Probe p;
-        probe(g, cmds[i], SfBufferAttr_HipcMapAlias | SfBufferAttr_Out, buf, SCAN_BUF, &p);
+        nifm_probe(cmds[i], SfBufferAttr_HipcMapAlias | SfBufferAttr_Out, buf, SCAN_BUF, &p);
         char name[32];
         snprintf(name, sizeof(name), "nifm scan data cmd%u", cmds[i]);
         dump_probe(name, &p, buf, SCAN_BUF);
@@ -325,7 +384,7 @@ static void scan_section(void) {
     free(buf);
 }
 
-void report_build(bool scan) {
+void report_build(void) {
     mutexLock(&s_lock);
     s_len = 0;
     s_text[0] = 0;
@@ -333,7 +392,6 @@ void report_build(bool scan) {
     system_section();
     if (!s_nifm) { out("nifm unavailable\n"); return; }
     link_section();
-    if (scan) scan_section();
 }
 
 // ---- deep probe -------------------------------------------------------------------------
@@ -374,6 +432,8 @@ void report_deep(const char *path) {
             for (size_t i = 0; i < sizeof(get) / sizeof(*get); i++) {
                 deep_mark(get[i].name);
                 probe(&svc, get[i].cmd, 0, NULL, 0, &p);
+                // On 20.3.0 the router address sits at the end of the connection status.
+                if (get[i].cmd == 105 && p.raw_size >= 0x30) memset(p.raw + 0x2A, 'x', 6);
                 dump_probe(get[i].name, &p, NULL, 0);
             }
             deep_mark("wlan GetAllowedChannels");

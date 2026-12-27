@@ -2,7 +2,7 @@
 
 Better Wi-Fi for Horizon OS on the **Switch OLED**, on **emuMMC only**: more 5 GHz channels, WPA3 and higher speed.
 
-**State:** Phase 1, measuring. Nothing here changes the console's Wi-Fi yet, and nothing has been run on a console yet.
+**State:** Phase 1, measuring. Nothing here changes the console's Wi-Fi yet, and the measuring app works on an OLED.
 
 - [Take measurements](docs/measuring.md): start here
 - [Documentation](docs/main.md): one page per part

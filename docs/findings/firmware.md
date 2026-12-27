@@ -17,7 +17,7 @@ It is a "FullMAC" chip: its own firmware handles most of the Wi-Fi work, and the
 | Used by | HOS 14.0.0 to 23.0.0, according to Switchbrew |
 
 The console sends it to the chip at every start, so a changed copy is not permanent. The channel table is inside the
-image, not a separate file. Whether 23.5.0 and 23.6.0 still use it is unchecked; `wlan` is not in those update lists.
+image, not a separate file. Confirmed on a console running 20.3.0. Whether 23.5.0 and 23.6.0 still use it is unchecked; `wlan` is not in those update lists.
 
 ## WPA3
 

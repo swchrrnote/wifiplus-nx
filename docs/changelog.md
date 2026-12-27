@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-27
+
+- **probe 0.2.0**: each experimental `nifm` call gets its own session, so one refusal can't spoil the report. Reports the
+  current channel and signal on 15.0.0+. Large network buffers now step down to a size Horizon accepts. Masks the router
+  address in the connection status.
+- **speedtest**: protocol 2. Compares two ways of receiving UDP and flags UDP results that can't be trusted.
+- First [measurements](findings/measurements.md) from an OLED, on channel 100. Horizon already allows 100-140.
+
 ## 2026-12-26
 
 - **probe 0.1.0**: first version. System and link report, network scan, speed-test responder, optional deep probe.

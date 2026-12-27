@@ -118,11 +118,10 @@ int main(void) {
         svcSleepThread(100000000ULL);
     }
 
-    report_build(false); // saved first, in case the scan misbehaves
-    ui_flush();
+    report_build(); // saved first, in case the scan misbehaves
     save(s_report);
     ui_flush();
-    report_build(true);
+    report_scan();
     save(s_report);
     if (sock && R_FAILED(net_start())) ui_log("Could not start the speed-test thread");
     ui_log("\nX: repeat report    Y: deep probe    +: exit");
@@ -139,7 +138,8 @@ int main(void) {
         }
         if (down & HidNpadButton_X) {
             new_names();
-            report_build(true);
+            report_build();
+            report_scan();
             save(s_report);
         }
         if (armed && (down & HidNpadButton_A)) {

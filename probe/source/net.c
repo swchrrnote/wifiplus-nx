@@ -51,6 +51,12 @@ static void set_timeouts(int fd, int ms) {
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 }
 
+// Horizon refuses sizes above its own limit and keeps the small default, so step down.
+static void set_buffer(int fd, int opt, int size) {
+    for (; size >= 64 * 1024; size /= 2)
+        if (!setsockopt(fd, SOL_SOCKET, opt, &size, sizeof(size))) return;
+}
+
 static bool would_block(int e) { return e == EAGAIN || e == EWOULDBLOCK || e == EINTR || e == ETIMEDOUT; }
 
 static int wait_readable(int fd, int ms) { // returns early if the app is closing
@@ -186,8 +192,8 @@ static int bind_socket(int type, int port, int rcvbuf, int sndbuf) {
     int one = 1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     // Must be set before listen() so the TCP window scale is negotiated correctly.
-    if (rcvbuf > 0) setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
-    if (sndbuf > 0) setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf));
+    if (rcvbuf > 0) set_buffer(fd, SO_RCVBUF, rcvbuf);
+    if (sndbuf > 0) set_buffer(fd, SO_SNDBUF, sndbuf);
     struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = htonl(INADDR_ANY) };
     if (bind(fd, (struct sockaddr *)&a, sizeof(a)) || (type == SOCK_STREAM && listen(fd, MAX_STREAMS + 1))) {
         int e = errno;
@@ -246,6 +252,7 @@ static void test_tcp(int c, struct in_addr peer, bool down, int streams, int sec
         if (fd < 0) break;
         if (a.sin_addr.s_addr != peer.s_addr) { close(fd); continue; }
         set_timeouts(fd, 1000);
+        if (bufsize > 0) set_buffer(fd, down ? SO_RCVBUF : SO_SNDBUF, bufsize);
         jobs[n++] = (Job){ .kind = down ? Job_TcpRecv : Job_TcpSend, .fd = fd };
         actual = sock_buf(fd, down ? SO_RCVBUF : SO_SNDBUF);
     }
@@ -285,11 +292,12 @@ static void test_tcp(int c, struct in_addr peer, bool down, int streams, int sec
     ui_log("TCP %s x%d, buffer %d: %.1f Mbit/s", down ? "download" : "upload", streams, actual, mbps);
 }
 
-static void test_udp_down(int c, int secs) {
+static void test_udp_down(int c, int secs, bool batch) {
     int fd = bind_socket(SOCK_DGRAM, DATA_PORT, 1024 * 1024, 0);
     if (fd < 0) { reply(c, "{\"error\":\"bind %d\"}", errno); return; }
     set_timeouts(fd, 200);
     reset_counters();
+    atomic_store(&s_mmsg_ok, batch);
     Job jobs[2] = { { .kind = Job_UdpRecv, .fd = fd }, { .kind = Job_UdpRecv, .fd = fd } };
     int actual = sock_buf(fd, SO_RCVBUF);
     if (!job_start(&jobs[0], 0) || !job_start(&jobs[1], 1)) reply(c, "{\"error\":\"threads\"}");
@@ -385,9 +393,9 @@ static void session(int c, struct in_addr peer) {
     while (!g_stop && read_line(c, line, sizeof(line), 120000)) {
         int a = 0, b = 0, d = 0;
         if (!strcmp(line, "HELLO")) {
-            reply(c, "{\"name\":\"nxwlan-probe\",\"version\":\"%s\",\"protocol\":1}", PROBE_VERSION);
+            reply(c, "{\"name\":\"nxwlan-probe\",\"version\":\"%s\",\"protocol\":2}", PROBE_VERSION);
         } else if (!strcmp(line, "LINK")) {
-            char link[256];
+            char link[320];
             report_link_line(link, sizeof(link));
             reply(c, "%s", link);
         } else if (!strcmp(line, "REPORT")) {
@@ -400,8 +408,8 @@ static void session(int c, struct in_addr peer) {
             test_tcp(c, peer, true, a, b, d);
         } else if (sscanf(line, "TCPUP %d %d %d", &a, &b, &d) == 3 && in_range(a, 1, MAX_STREAMS) && in_range(b, 2, MAX_SECS)) {
             test_tcp(c, peer, false, a, b, d);
-        } else if (sscanf(line, "UDPDOWN %d", &a) == 1 && in_range(a, 1, MAX_SECS)) {
-            test_udp_down(c, a);
+        } else if (sscanf(line, "UDPDOWN %d %d", &a, &b) == 2 && in_range(a, 1, MAX_SECS)) {
+            test_udp_down(c, a, b != 0);
         } else if (sscanf(line, "UDPUP %d", &a) == 1 && in_range(a, 1, MAX_SECS)) {
             test_udp_up(c, peer, a);
         } else if (!strcmp(line, "ECHO")) {

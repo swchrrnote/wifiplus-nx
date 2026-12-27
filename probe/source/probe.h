@@ -2,7 +2,7 @@
 #include <switch.h>
 #include <stdbool.h>
 
-#define PROBE_VERSION "0.1.0"
+#define PROBE_VERSION "0.2.0"
 #define CTRL_PORT 52420 // TCP control + UDP discovery
 #define DATA_PORT 52421 // TCP and UDP test traffic
 
@@ -15,7 +15,8 @@ extern const char *g_sock_desc;
 // report.c
 void report_init(void);
 void report_exit(void);
-void report_build(bool scan);          // passive queries, plus a normal scan if asked
+void report_build(void);               // passive queries; starts a new report
+void report_scan(void);                // a normal network scan, added to the report
 void report_deep(const char *path);    // talks to the wlan module directly; logs each call to path first
 bool report_save(const char *path);
 char *report_copy(size_t *len);        // malloc'd snapshot of the text

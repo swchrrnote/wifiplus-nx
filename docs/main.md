@@ -7,8 +7,8 @@ is known.
 
 | Page | What it is | State |
 |---|---|---|
-| [probe](components/probe.md) | Measuring app for the console | Builds; not yet run on a console |
-| [speedtest](components/speedtest.md) | PC speed tool and its protocol | Tested against a simulated Switch only |
+| [probe](components/probe.md) | Measuring app for the console | Works on an OLED (HOS 20.3.0) |
+| [speedtest](components/speedtest.md) | PC speed tool and its protocol | Works with an OLED; UDP download not reliable |
 | [clm_dump](components/clm_dump.md) | Lists the channel profiles in the Wi-Fi firmware | Works on the known image |
 
 ## Findings
@@ -16,6 +16,7 @@ is known.
 | Page | Question it answers |
 |---|---|
 | [channels](findings/channels.md) | Which channels can the hardware use, and at what power? |
+| [measurements](findings/measurements.md) | What did real runs show? |
 | [firmware](findings/firmware.md) | What runs on the Wi-Fi chip? |
 | [horizon_services](findings/horizon_services.md) | How does Horizon talk to Wi-Fi? |
 | [emummc_loading](findings/emummc_loading.md) | How can a change load on emuMMC only? |

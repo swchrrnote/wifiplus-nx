@@ -1,6 +1,6 @@
 # Better Wi-Fi for Horizon OS on Switch OLED: research and plan
 
-Status: research done; Phase 1 measuring app built ([docs](docs/main.md)), not yet run on a console. 26 December 2026.
+Status: Phase 1, measuring. An OLED on HOS 20.3.0 already allows channels 36-64 and 100-140 ([results](docs/findings/measurements.md)). 27 December 2026.
 Target: Switch OLED (HEG-001), Atmosphere, emuMMC only.
 
 ## 1. Recommendation
@@ -11,7 +11,7 @@ The research points to three separate problems, and only one needs new driver-le
 
 | Goal | What seems to block it | Fix to try | Difficulty |
 |---|---|---|---|
-| More channels | The regulatory profile Horizon selects | Select a different profile, cap power | Low to medium |
+| More channels | Nothing on the tested OLED: 100-140 already work or are allowed | None needed; Phase 4 is on hold | - |
 | More speed | Possibly a 20 MHz channel width, then the network stack | Enable 80 MHz, then tune | Low to medium |
 | WPA3 | Not in the Wi-Fi chip's firmware at all | Port Bruno's on-chip WPA3 code | High |
 
@@ -43,7 +43,7 @@ the OLED's declared power, which supports the decoding.
 | Profile | 5 GHz channels | Power limit | Note |
 |---|---|---|---|
 | `E0/0` (Europe) | 36-140 | 15 dBm | Right channels, **too much power for an OLED** |
-| `XT/1` to `XT/3` | 36-64 | 7.5 dBm | Probably what an EU OLED gets today (unproven) |
+| `XT/1` to `XT/3` | 36-64 | 7.5 dBm | Not used by the tested OLED, which connects on 100 |
 | `JP/1` | 36-140 | 7.5 dBm | EU channel range at OLED power, but a Japanese profile |
 | `US/1` | 36-116, 132-140, 149-165 | 7.5 dBm | Includes channels not declared for the EU |
 

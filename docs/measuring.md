@@ -3,7 +3,7 @@
 Two parts: [`probe/nxwlan-probe.nro`](components/probe.md) runs on the Switch, [`tools/speedtest.py`](components/speedtest.md) runs on the PC.
 The app changes no settings and writes only to `/switch/nxwlan-probe/` on the SD card.
 
-**It has been built, but not yet run on a console.** The PC tool was tested against a simulated Switch.
+Version 0.1.0 has run on an OLED. The app and PC tool must be from the same version.
 
 ## Set up once
 
@@ -36,7 +36,8 @@ Close the app and open it again after changing the router's channel, so the repo
 | Router on channel 36, 80 MHz, Switch 2-3 m away | `ch36-80mhz` | The main result |
 | Same, a second time | `ch36-80mhz-b` | Shows how much results vary |
 | Docked, network cable in the dock | `lan` | Shows the limit without Wi-Fi |
-| Router on channel 100 (optional) | `ch100` | Does it connect at all? Just write down yes or no |
+| Router on channel 100, 80 MHz | `ch100` | Done; repeat to compare |
+| Router on channel 120, if it offers it | `ch120` | Does it connect? |
 
 After switching to channel 100 the router may stay silent for a minute or more while it checks for radar.
 

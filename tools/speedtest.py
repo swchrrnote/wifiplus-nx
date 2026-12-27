@@ -170,9 +170,9 @@ def tcp_up(ctl, streams, secs, buf):
     return result
 
 
-def udp_down(ctl, rate, secs):
+def udp_down(ctl, rate, secs, batch=1):
     """Send numbered packets at a fixed rate and see how many arrive."""
-    ctl.ask(f"UDPDOWN {secs}")
+    ctl.ask(f"UDPDOWN {secs} {batch}")
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4 << 20)
     s.connect((ctl.ip, DATA_PORT))
@@ -276,6 +276,8 @@ def verdict(res):
     udp = max([val(k) for k in t if k.startswith("udp_down")] or [0])
     best = max(tcp, udp, val("tcp_up_1"), val("tcp_up_4"), val("udp_up"))
     lines = []
+    if res["link"].get("channel"):
+        lines.append(f"Channel {res['link']['channel']}, signal {res['link'].get('rssi')} dBm.")
     if res["link"].get("type") == "wifi":
         if best > 400:
             lines.append("Faster than a 40 MHz channel allows, so the link must be 80 MHz wide.")
@@ -283,9 +285,11 @@ def verdict(res):
             lines.append("Faster than a 20 MHz channel allows, so the link is at least 40 MHz wide.")
         else:
             lines.append("Within 20 MHz limits, which doesn't prove 20 MHz: check the width on the router.")
-    if tcp and udp > tcp * 1.3:
+    if udp and udp < tcp * 0.85:
+        lines.append("UDP download is slower than TCP, so the UDP receive path is the limit there. Ignore those figures.")
+    elif tcp and udp > tcp * 1.3:
         lines.append("UDP is much faster than TCP: the network stack, not the radio, looks like the limit.")
-    elif tcp and udp and udp < tcp * 1.15:
+    elif tcp and udp and udp <= tcp * 1.15:
         lines.append("UDP and TCP are close: compare with a wired run to separate the radio from the stack.")
     return lines
 
@@ -306,6 +310,8 @@ def main():
     try:
         ctl = Control(ip)
         hello = ctl.ask("HELLO")
+        if hello.get("protocol") != 2:
+            sys.exit("The app on the Switch is a different version. Copy the current nxwlan-probe.nro over.")
     except (OSError, ValueError) as e:
         sys.exit(f"Could not talk to the Switch: {e}")
     res = {"label": args.label, "time": datetime.now().isoformat(timespec="seconds"), "probe": hello,
@@ -326,7 +332,8 @@ def main():
         ("tcp_down_4", lambda: tcp_down(ctl, 4, args.secs, big)),
         ("tcp_up_1", lambda: tcp_up(ctl, 1, args.secs, big)),
         ("tcp_up_4", lambda: tcp_up(ctl, 4, args.secs, big)),
-        *[(f"udp_down_{r}", lambda r=r: udp_down(ctl, r, 3)) for r in (100, 200, 300, 400, 600)],
+        *[(f"udp_down_{r}", lambda r=r: udp_down(ctl, r, 3)) for r in (100, 200, 400)],
+        ("udp_down_100_unbatched", lambda: udp_down(ctl, 100, 3, batch=0)),
         ("udp_up", lambda: udp_up(ctl, 3)),
     ]
     for name, fn in tests:
