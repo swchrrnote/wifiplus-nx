@@ -28,10 +28,23 @@ of radio settings. The function at `0x6c030` sends them to the chip.
 The request also looks well made: the driver takes the radio down first, and the reset routine is only seen running when a
 session closes. (Medium)
 
-Yet [our speed tests](measurements.md) look like 20 MHz. What is left:
+**1/1/0 is a request, not a result.** It names the settings the driver sends. The chip and the router agree on the real width
+later, and nothing in Horizon reports it.
 
-1. The chip or its country profile refuses 80 MHz. Channel 36 was no faster than 100, so it isn't only channel 100.
+Yet [our speed tests](measurements.md) look like 20 MHz.
+
+| Suspect | Result |
+|---|---|
+| The driver doesn't ask for 80 MHz | Ruled out. The model name is set to `aula` for model 6 (`0xdf968`), passed on at start (`0xef71c`) and compared at `0x6b650`. The chip then gets `bw_cap` 7 (High) |
+| The country profile forbids it | Ruled out. The firmware's own flag function (`0x1ad860`), run in an emulator, allows 40 and 80 MHz for `JP/1` and every other profile (High) |
+| The join command asks for 20 MHz | Unlikely. It names a 20 MHz channel (`0x1000` in the channel value), but Bruno St John's published driver does the same with this firmware (Medium) |
+
+What is left:
+
+1. The chip still ends up at 20 MHz. The code that decides this is in the chip's ROM, which we don't have.
 2. The link is wider, and something else limits speed to about 150 Mbit/s.
+
+Only the running chip can tell these apart.
 
 ## Reading the real width
 
@@ -42,7 +55,8 @@ No service call found on 20.3.0 returns it:
 - `wlan` 120 returns 0x2C bytes by design, but its data source is an empty stub in this build.
 - `GetTxPower` (`wlan` 202) needs a test setting, so it returns `0x7fa6b`.
 
-That leaves capturing the Wi-Fi traffic from another device, or a patched module.
+That leaves capturing the Wi-Fi traffic from another device, or a patched module. `wlan` 120 suits the second: its handler
+at `0xe6e40` does nothing, so a patched module can answer there with values read from the chip.
 
 ## WPA3
 
@@ -57,4 +71,4 @@ That leaves capturing the Wi-Fi traffic from another device, or a patched module
 
 ## Next
 
-- Capture the Switch's Wi-Fi traffic to see the real width.
+- Read the real width and link rate from the chip through a patched `wlan` 120.

@@ -15,7 +15,7 @@
 A custom Atmosphere `loader.kip`, the technique Horizon-OC uses, with three independent locks:
 
 1. Only the emuMMC entry in hekate references it.
-2. It checks `emummc::IsActive()` before doing anything.
+2. It asks the secure monitor whether emuMMC is active before doing anything.
 3. Our files sit in a private folder that stock Atmosphere never reads.
 
 It also falls back to Nintendo's module if the `wlan` build ID is unknown or a `disable` file is on the SD card. The
