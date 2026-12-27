@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 swchrrnote
 // Speed-test responder. The PC connects to us and drives every test over a text control
 // connection; test traffic only ever goes to the PC that opened that connection.
 #include "probe.h"

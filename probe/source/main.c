@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 swchrrnote
 // NX WLAN Probe: read-only Wi-Fi measurements for the nx-wlan project.
 #include "probe.h"
 #include <arpa/inet.h>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 swchrrnote
 // Collects everything Horizon will tell us about its Wi-Fi without changing any setting.
 #include "probe.h"
 #include <stdarg.h>

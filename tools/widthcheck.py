@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 swchrrnote
 """Listen to the Switch's Wi-Fi packets on Linux and report the channel width really used.
 
   sudo python3 widthcheck.py --mac AA:BB:CC:DD:EE:FF --channel 100

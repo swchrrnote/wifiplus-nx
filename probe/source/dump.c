@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 swchrrnote
 // Copies Nintendo's wlan and nifm modules from system storage to the SD card, still encrypted.
 // Opens the storage only to read. Decryption happens later on the PC.
 #include "probe.h"

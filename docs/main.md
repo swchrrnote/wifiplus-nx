@@ -20,6 +20,7 @@ is known.
 | [measurements](findings/measurements.md) | What did real runs show? |
 | [firmware](findings/firmware.md) | What runs on the Wi-Fi chip? |
 | [wlan_module](findings/wlan_module.md) | How does Nintendo's driver set width and security? |
+| [wpa3](findings/wpa3.md) | What is missing for WPA3, and what is the route? |
 | [horizon_services](findings/horizon_services.md) | How does Horizon talk to Wi-Fi? |
 | [emummc_loading](findings/emummc_loading.md) | How can a change load on emuMMC only? |
 
@@ -28,6 +29,7 @@ is known.
 - [Taking measurements](measuring.md)
 - [Building](building.md)
 - [Changelog](changelog.md)
+- [Credits](credits.md)
 
 ## Rules for these pages
 
@@ -35,4 +37,5 @@ is known.
 - Findings carry a confidence level. **High**: read in source, binary or an official document. **Medium**: strong
   inference. **Low**: user reports.
 - "Tested" means on a real console. Anything else says what it was tested on.
+- Credit the source of every outside finding, tool or piece of code, on the page and in [credits](credits.md).
 - Never include passwords, keys, network names or Nintendo's files.

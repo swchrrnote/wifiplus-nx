@@ -50,14 +50,11 @@ That leaves capturing the Wi-Fi traffic from another device, or a patched module
   `key_mgmt SAE`, protected management frames required, and `sae_pwe 2`. (High)
 - It is used for security mode 9. The check at `0xe2f24` refuses that mode with error `0x1906b` unless a flag at `+0x1d4`
   is set. The only write found sets it to 0. (Medium: an indirect write could have been missed)
-- The connect command accepts a **passphrase** of 8-63 characters, or a 64-digit key, and gives it to the supplicant. So
-  the module has what WPA3 needs, provided `nifm` sends the passphrase. (High for the module, `nifm` unchecked)
+- The connect command accepts a **passphrase** of 8-63 characters, or a 64-digit key, and gives it to the supplicant. `nifm`
+  sends the passphrase unchanged. (High)
 
-**Turning the flag on is unlikely to be enough.** The chip firmware shows no sign of SAE support, and `nifm` may not
-recognise WPA3 networks. Still, Bruno's on-chip code may not be the only route.
+**Turning the flag on is not enough.** The driver silently drops an SAE request. See [wpa3](wpa3.md) for the full path.
 
 ## Next
 
 - Capture the Switch's Wi-Fi traffic to see the real width.
-- Check how `nifm` classifies WPA3 networks and what it sends to `Connect`.
-- Check whether the host SAE path can work with the stock firmware.

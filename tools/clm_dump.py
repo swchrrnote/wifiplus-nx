@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 swchrrnote
 """List the regulatory profiles inside Nintendo's BCM4356 firmware image.
 
   py -3 clm_dump.py brcmfmac4356-pcie.bin

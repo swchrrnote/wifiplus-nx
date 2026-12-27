@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+- [WPA3 research](findings/wpa3.md): Horizon knows WPA3, but its driver never starts such a connection.
+- [Credits](credits.md) page, and the project is now licensed under GPL-2.0-only.
 - **widthcheck**: first version. Listens on Linux for the Switch's real channel width.
 - **probe 0.4.0**: reports the radio profile in use. An OLED uses 1/1/0, the 80 MHz profile.
 - **probe 0.3.0**: copies the encrypted `wlan` and `nifm` modules to the SD card.

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 swchrrnote
 """Drives NX WLAN Probe's speed tests from the PC and saves the results.
 
   py -3 speedtest.py --label ch36-80mhz            find the Switch automatically

@@ -236,7 +236,6 @@ one-hour transfer, 20 cold boots, and a stock sysMMC boot after each session.
 
 - Why Horizon links at 20 MHz, what limits downloads below that, and what the two hidden settings do.
 - Which country profile your console uses today.
-- Whether passphrases reach `wlan`.
 - Whether Bruno's patch can coexist with Horizon's sleep and local play.
 - Whether the firmware is still identical in 23.5.0 and 23.6.0. `wlan` isn't in those update lists, so it should be.
 
