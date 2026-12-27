@@ -8,6 +8,7 @@
 #include <string.h>
 
 #define REPORT_MAGIC 0x314c584eu // NXL1
+#define STATUS_MAGIC 0x43455353u // chip/a3/sec_wire.h
 
 int wifi_feed(WifiRound *r, const uint8_t reply[WIFI_REPLY]) {
     uint32_t magic;
@@ -16,20 +17,26 @@ int wifi_feed(WifiRound *r, const uint8_t reply[WIFI_REPLY]) {
     memcpy(&failed, reply + 6, 2);
     unsigned page = reply[4];
     const uint8_t *data = reply + 8;
-    if (magic != REPORT_MAGIC || reply[5] != WIFI_PAGES || page >= WIFI_PAGES) return -1;
+    unsigned pages = reply[5];
+    if (magic != REPORT_MAGIC || (pages != WIFI_PAGES && pages != 1 + WIFI_STATION_PAGES) || page >= pages) return -1;
     if (page == 0) {
         memset(r, 0, sizeof(*r));
         memcpy(r->wifi.value, data, sizeof(r->wifi.value));
         r->wifi.failed = failed;
-    } else if (page != r->next) {
+        r->wifi.sec_missing = 3; // until the security page arrives
+        r->pages = pages;
+    } else if (page != r->next || pages != r->pages) {
         r->next = 0; // wait for the next round
         return 0;
+    } else if (page > WIFI_STATION_PAGES) {
+        memcpy(r->wifi.sec, data, WIFI_PAGE);
+        r->wifi.sec_missing = failed & 3;
     } else {
         memcpy(r->wifi.sta + (page - 1) * WIFI_PAGE, data, WIFI_PAGE);
         if (failed) r->no_sta = true;
     }
     r->next = page + 1;
-    if (r->next < WIFI_PAGES) return 0;
+    if (r->next < r->pages) return 0;
 
     Wifi *w = &r->wifi;
     uint16_t len;
@@ -80,12 +87,75 @@ static void append(char *dst, size_t size, const char *fmt, ...) {
     if (n > 0 && (size_t)n < sizeof(field) && used + (size_t)n < size) memcpy(dst + used, field, (size_t)n + 1);
 }
 
+static uint32_t sec_u32(const Wifi *w, size_t at) {
+    uint32_t v;
+    memcpy(&v, w->sec + at, 4);
+    return v;
+}
+
+// struct switch_a3_sec_status
+enum { AT_SEC_AKM = 10, AT_SEC_SAE_STATE = 11, AT_SEC_PMKSA = 12, AT_SEC_KEYED = 14, AT_SEC_H2E = 15, AT_SEC_COMMITS = 16,
+       AT_SEC_CONFIRMS = 20, AT_SEC_EAPOL_RX = 24, AT_SEC_EAPOL_TX = 28, AT_SEC_MFP = 8, AKM_SAE = 8 };
+
+static bool sec_valid(const Wifi *w) {
+    if (!w || w->sec_missing & 1) return false;
+    uint16_t version, size;
+    memcpy(&version, w->sec + 4, 2);
+    memcpy(&size, w->sec + 6, 2);
+    return sec_u32(w, 0) == STATUS_MAGIC && version == 1 && size == WIFI_STATUS;
+}
+
+// The chip sets "keyed" only when the handshake is complete. Each new password clears it, and the driver has the chip
+// clear it before joining any other network (chip/a3/security.c, driver/driver.c).
+WifiSecurity wifi_security(const Wifi *w) {
+    if (!sec_valid(w)) return WIFI_SEC_UNKNOWN;
+    if (w->sec[AT_SEC_KEYED] == 0) return WIFI_SEC_NOT_WPA3;
+    // For WPA3 our driver sets wpa_auth to 0x80, Nintendo's WPA2 join sets 0xc0. If they disagree, "keyed" is left over
+    // from an earlier connection that the chip failed to clear.
+    if ((w->sec_missing & 2) || sec_u32(w, WIFI_STATUS) != 0x80) return WIFI_SEC_UNKNOWN;
+    return w->sec[AT_SEC_KEYED] == 1 && w->sec[AT_SEC_AKM] == AKM_SAE ? WIFI_SEC_WPA3 : WIFI_SEC_UNKNOWN;
+}
+
+const char *wifi_security_name(WifiSecurity s) {
+    return s == WIFI_SEC_WPA3 ? "WPA3" : s == WIFI_SEC_NOT_WPA3 ? "not WPA3" : "unknown";
+}
+
+// Broadcom's wpa_auth bits, as in Linux brcmfmac: 0x40 and 0x80 are WPA2, 0x02 and 0x04 WPA, 0 neither (open or WEP).
+static const char *wpa_auth_name(uint32_t v) {
+    if (!v) return "open or WEP";
+    if (v & ~0xc6u) return NULL;
+    return v & 0xc0 ? "WPA2" : "WPA";
+}
+
+void wifi_security_line(const Wifi *w, char *dst, size_t size) {
+    switch (wifi_security(w)) {
+    case WIFI_SEC_WPA3:
+        snprintf(dst, size, "Security: WPA3 (confirmed by the Wi-Fi chip%s)", w->sec[AT_SEC_H2E] ? ", H2E" : "");
+        break;
+    case WIFI_SEC_NOT_WPA3: {
+        uint32_t auth = sec_u32(w, WIFI_STATUS);
+        const char *name = w->sec_missing & 2 ? NULL : wpa_auth_name(auth);
+        if (name) snprintf(dst, size, "Security: not WPA3, %s (wpa_auth 0x%x)", name, (unsigned)auth);
+        else snprintf(dst, size, "Security: not WPA3");
+        break;
+    }
+    default:
+        if (!w) snprintf(dst, size, "Security: unknown (needs the diagnostic wlan build and a Wi-Fi connection)");
+        else if (!sec_valid(w)) snprintf(dst, size, "Security: unknown (no answer from the WPA3 code in the chip)");
+        else if (w->sec_missing & 2) snprintf(dst, size, "Security: unknown (keyed %u, wpa_auth missing)", w->sec[AT_SEC_KEYED]);
+        else snprintf(dst, size, "Security: unknown (keyed %u, method %u, wpa_auth 0x%x)", w->sec[AT_SEC_KEYED],
+                      w->sec[AT_SEC_AKM], (unsigned)sec_u32(w, WIFI_STATUS));
+    }
+}
+
 #define MBPS(kbps) (unsigned)(((kbps) + 50ull) / 1000), (unsigned)(((kbps) + 50ull) % 1000 / 100)
 
 void wifi_json(const Wifi *w, char *dst, size_t size) {
     if (!size) return;
     dst[0] = 0;
     uint32_t v;
+    append(dst, size, ",\"security\":\"%s\"", wifi_security_name(wifi_security(w))); // first: never the one left out
+    if (!(w->sec_missing & 2)) append(dst, size, ",\"wpa_auth\":%u", (unsigned)sec_u32(w, WIFI_STATUS));
     if (width_mhz(w)) append(dst, size, ",\"mhz\":%u", width_mhz(w));
     if (has(w, WIFI_BW_CAP)) append(dst, size, ",\"bw_cap\":%u", (unsigned)w->value[WIFI_BW_CAP]);
     if (sta_rate(w, AT_TX_RATE, &v)) append(dst, size, ",\"tx_mbps\":%u.%u", MBPS(v));
@@ -117,6 +187,18 @@ static void rate_line(const Wifi *w, WifiPrint print, const char *name, size_t a
 
 void wifi_text(const Wifi *w, WifiPrint print) {
     print("wifi (from the diagnostic wlan build):\n");
+    char security[WIFI_SECURITY_LINE];
+    wifi_security_line(w, security, sizeof(security));
+    print("  %s\n", security);
+    if (sec_valid(w)) {
+        print("  sae_commits_tx: %u\n  sae_confirms_tx: %u\n  eapol_rx: %u\n  eapol_tx: %u\n",
+              (unsigned)sec_u32(w, AT_SEC_COMMITS), (unsigned)sec_u32(w, AT_SEC_CONFIRMS),
+              (unsigned)sec_u32(w, AT_SEC_EAPOL_RX), (unsigned)sec_u32(w, AT_SEC_EAPOL_TX));
+        print("  keyed: %u\n  active_akm: %u (8 SAE)\n  sae_state: %u\n  h2e_used: %u\n  mfp_attached: %u\n  pmksa_count: %u\n",
+              w->sec[AT_SEC_KEYED], w->sec[AT_SEC_AKM], w->sec[AT_SEC_SAE_STATE], w->sec[AT_SEC_H2E], w->sec[AT_SEC_MFP],
+              w->sec[AT_SEC_PMKSA]);
+    }
+    if (!(w->sec_missing & 2)) print("  wpa_auth: 0x%x\n", (unsigned)sec_u32(w, WIFI_STATUS));
     line(print, "width_mhz", width_mhz(w) != 0, width_mhz(w));
     if (has(w, WIFI_CHANSPEC)) {
         unsigned spec = w->value[WIFI_CHANSPEC] & 0xffff;

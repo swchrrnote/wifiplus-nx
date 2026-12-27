@@ -330,6 +330,7 @@ static void link_line(char *dst, size_t size, Wifi *wifi, bool *have_wifi) {
     if (have_rssi) snprintf(rs, sizeof(rs), "%d", rssi);
     char extra[256] = "";
     if (*have_wifi) wifi_json(wifi, extra, sizeof(extra));
+    else snprintf(extra, sizeof(extra), ",\"security\":\"%s\"", wifi_security_name(wifi_security(NULL)));
     int n = snprintf(dst, size, "{\"rc\":%u,\"type\":\"%s\",\"bars\":%u,\"status\":%d,\"rssi\":%s,\"channel\":%u,\"setting\":\"%u/%u/%u\","
         "\"fields\":\"%02x%02x%02x%02x%02x%02x%02x%02x\",\"docked\":%s%s}",
         rc, type == NifmInternetConnectionType_WiFi ? "wifi" : type == NifmInternetConnectionType_Ethernet ? "lan" : "none",
@@ -354,6 +355,10 @@ static void link_section(void) {
     if (have_wifi) wifi_text(&wifi, out);
     else out("wifi: width, rates and retries need the diagnostic wlan build (HOS 20.3.0, connected to a router)\n");
     ui_log("Link: %s", line);
+    char security[WIFI_SECURITY_LINE];
+    wifi_security_line(have_wifi ? &wifi : NULL, security, sizeof(security));
+    if (!have_wifi) out("%s\n", security); // otherwise it heads the wifi block
+    ui_log("\n%s\n", security);
 
     // The saved profile contains the Wi-Fi password: read only what we need, then wipe it.
     NifmNetworkProfileData prof = {0};

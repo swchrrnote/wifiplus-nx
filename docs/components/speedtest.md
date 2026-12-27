@@ -3,8 +3,8 @@
 `tools/speedtest.py` runs on the PC, drives the speed tests and saves the results. For how to use it, see
 [Taking measurements](../measuring.md).
 
-**State:** works with an OLED. UDP download figures are not reliable yet. Showing the measured width and rates was
-tested against a mock Switch only, not on the console.
+**State:** works with an OLED. UDP download figures are not reliable yet. Showing the measured width, rates and
+security was tested against a mock Switch only, not on the console.
 
 ## Tests
 
@@ -22,6 +22,8 @@ TCP averages skip the first second, while the connection is still speeding up.
 
 ## Reading the result
 
+- With the diagnostic `wlan` build, the tool prints [WPA3 or not](probe.md#wpa3-or-not) once at the start and saves it
+  as `security`.
 - With the [diagnostic `wlan` build](probe.md#width-and-rates) the Switch reports its width and link rates. They are
   read right after each test, saved as the test's `link`, and shown after the figure. The notes then give the width
   and compare the best result with the link rate in that direction: above 60% of it the radio looks like the limit,
@@ -45,7 +47,7 @@ The PC opens every connection, so it needs no incoming firewall rule.
 | Command | Switch does |
 |---|---|
 | `HELLO` | Returns name, version and protocol number |
-| `LINK` | Returns connection type, channel, signal and dock state. With the diagnostic build also `mhz`, `bw_cap`, `tx_mbps`, `rx_mbps`, `tx_pkts`, `tx_failed`, `tx_retried` and `pm`, each only if known |
+| `LINK` | Returns connection type, channel, signal and dock state. With the diagnostic build also `mhz`, `bw_cap`, `tx_mbps`, `rx_mbps`, `tx_pkts`, `tx_failed`, `tx_retried`, `pm` and `wpa_auth`, each only if known. `security` is always there: `WPA3`, `not WPA3` or `unknown` |
 | `REPORT` | Returns `{"length": n}`, then `n` bytes of report text |
 | `TCPDOWN streams secs buffer` | Accepts the streams and measures what it receives. Buffer 0 means default; otherwise halved until Horizon accepts it |
 | `TCPUP streams secs buffer` | Accepts the streams and sends; the PC measures |

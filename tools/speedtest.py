@@ -359,6 +359,9 @@ def main():
     report = ctl.file.read(n)
     media = str(res["pc_adapter"].get("PhysicalMediaType", ""))
     print(f"Connected. Switch link: {res['link']['type']}. PC: {media or 'unknown'} {res['pc_adapter'].get('LinkSpeed', '')}")
+    res["security"] = res["link"].get("security", "unknown")  # as the chip says; older apps don't send it
+    if res["security"] != "unknown":
+        print(f"Security: {res['security']} (from the Wi-Fi chip)")
     if "802.11" in media:
         print("WARNING: this PC is reaching the Switch over Wi-Fi, which will lower the results. Use a cable.")
 

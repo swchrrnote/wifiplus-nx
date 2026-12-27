@@ -7,14 +7,16 @@
 
 "main" is the compressed file from your own console's wlan ExeFS. Nothing is written.
 """
-import struct, sys
+import importlib.util, struct, sys
+from pathlib import Path
 
-from wlan import BASE, Wlan, wlan_patch
+from wlan import BASE, Wlan, sec_status, wlan_patch
 
 SITE, AFTER, DATA_SIZE = 0xE5C1C, 0xE5C28, 0x2C
 SETTINGS = {"chanspec": 0xE06A, "vhtmode": 1, "nmode": 1, "ampdu_ba_wsize": 64, "ampdu_mpdu": 0xFFFFFFFF, "amsdu": 1}
 STATION = bytes(range(1, 181))
 ADDRESS = bytes.fromhex("06aabbccddee")
+PAGES, WPA_AUTH = 7, 0x80
 
 
 class Console:
@@ -24,6 +26,7 @@ class Console:
         self.w = w = Wlan(files["main"], files.get("subsdk0"))
         w.objects(ifidx)
         self.ifidx, self.fail, self.reads = ifidx, {}, []
+        self.status, self.wpa_auth = sec_status(), WPA_AUTH  # what the chip says about WPA3
         self.glue, self.message, self.data = w.alloc(0x1000), w.alloc(0x50), w.alloc(DATA_SIZE + 16, b"\xEE")
         w.w64(self.message + 8, self.data)
         w.stub(0xB0F54, lambda: 0)  # wlan's log
@@ -54,11 +57,15 @@ class Console:
         name = self.w.text(name)
         if self.opening:
             return self.w.w(buf, bytes(n))
-        assert (wl, ifidx & 0xFFFFFFFF, n) == (self.w.wl, self.ifidx, 4)
+        assert (wl, ifidx & 0xFFFFFFFF, n) == (self.w.wl, self.ifidx, 32 if name == "switch_sec_cfg" else 4)
         self.reads.append(name)
         if name in self.fail:
+            self.w.w(buf, b"\x77" * n)  # a failed request can leave anything
             return self.fail[name]
-        self.w.w32(buf, SETTINGS[name])
+        if name == "switch_sec_cfg":
+            self.w.w(buf, self.status)
+        else:
+            self.w.w32(buf, self.wpa_auth if name == "wpa_auth" else SETTINGS[name])
 
     def get_with(self, wl, name, arg, arg_len, buf, n, ifidx):
         name = self.w.text(name)
@@ -93,18 +100,41 @@ class Console:
         return w.r32(self.message + 0x40), reply
 
 
-def report(c, first_failed=0, no_station=0):
+def report(c, first_failed=0, no_station=0, no_security=0):
     pages = []
-    for page in range(6):
+    for page in range(PAGES):
         result, reply = c.ask()
         magic, number, count, failed = struct.unpack_from("<IBBH", reply)
-        assert (result, magic, number, count) == (0, 0x314C584E, page, 6), (result, reply.hex())
-        assert failed == (no_station if page else first_failed), (page, failed)
+        assert (result, magic, number, count) == (0, 0x314C584E, page, PAGES), (result, reply.hex())
+        assert failed == (first_failed if page == 0 else no_security if page == PAGES - 1 else no_station), (page, failed)
         pages.append(reply[8:])
-    return struct.unpack("<9I", pages[0]), b"".join(pages[1:])
+    return struct.unpack("<9I", pages[0]), b"".join(pages[1:-1]), pages[-1]
 
 
-def test(files, stock):
+def chip_status(main_path, chip_elf):
+    """The status as the real chip code gives it: after a WPA3 handshake with a simulated router, and after "clear"."""
+    path = str(Path(__file__).parents[2] / "chip" / "test")
+    sys.path.insert(0, path)
+    spec = importlib.util.spec_from_file_location("chip_emulate", path + "/emulate.py")
+    chip_test = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(chip_test)
+    _, segments, _ = wlan_patch.read_nso(open(main_path, "rb").read())
+    at = wlan_patch.FIRMWARE - segments[2][0]
+    chip = chip_test.Chip(segments[2][1][at:at + wlan_patch.FIRMWARE_SIZE], chip_elf)
+    chip.start()
+    password = b"correct horse battery"
+    assert chip.configure(password=password) == 0
+    ap = chip_test.sae(chip, password)
+    way = chip_test.router.FourWay(8, ap.pmk, chip_test.AP, chip_test.OWN)
+    assert chip.eapol(way.m1()) == 1
+    way.on_m2(chip.sent.pop()[1])
+    assert chip.eapol(way.m3()) == 1 and way.on_ack(chip.sent.pop()[1])
+    secured = chip.iovar(0, bytes(32))[1]
+    assert chip.configure(op=0) == 0
+    return secured, chip.iovar(0, bytes(32))[1]
+
+
+def test(files, stock, chip=()):
     for ifidx in (0, 1):
         c, s = Console(files, ifidx), Console(stock, ifidx)
         s.open_mode()
@@ -112,7 +142,8 @@ def test(files, stock):
         a, b = c.open_mode(), Console(stock, ifidx).open_mode()
         assert a == b, "opening a mode must send the same as the original"
         for _ in range(2):  # twice: the pages start again
-            values, station = report(c)
+            values, station, security = report(c)
+            assert security == c.status + struct.pack("<I", WPA_AUTH), security.hex()
             assert values == (*SETTINGS.values(), 7, 1733, 2), values
             assert station == STATION[:16] + bytes(6) + STATION[22:], "rates, without the router's address"
         assert not c.w.iovars, "a request that changes something"
@@ -133,6 +164,13 @@ def test(files, stock):
             report(c, first_failed=1 << bit)
         c.fail = {"sta_info": -23}
         assert report(c, no_station=1)[1] == bytes(180), "leftovers sent after a failed request"
+        for name, missing, want in (("switch_sec_cfg", 1, bytes(32) + struct.pack("<I", WPA_AUTH)),
+                                    ("wpa_auth", 2, c.status + bytes(4))):
+            c.fail = {name: -23}
+            assert report(c, no_security=missing)[2] == want, "leftovers sent after a failed request"
+        c.fail = {}
+        for c.status, c.wpa_auth in [(x, 0x80) for x in chip] + [(sec_status(keyed=0), 0xC0)]:
+            assert report(c)[2] == c.status + struct.pack("<I", c.wpa_auth), "not passed on as it is"
         c.fail = {23: -5}  # a chip that doesn't answer: one request, then as the original
         c.reads.clear()
         c.w.w32(c.message + 0x40, 0)
@@ -157,8 +195,13 @@ def main():
     assert places == {0x62DEC, 0xE5C24}, [hex(p) for p in places]
     print("ok   Only two instructions differ from the normal build")
     stock = {"main": open(main_path, "rb").read()}
-    test(diag, stock)
-    print("ok   Command 120: values, privacy, failures, and as the original when not connected")
+    secured, cleared = chip = chip_status(main_path, chip_elf)
+    assert struct.unpack("<IHH8B4I", secured)[:3] == (0x43455353, 1, 32)
+    assert (secured[10], secured[14], cleared[10], cleared[14]) == (8, 1, 0, 0), (secured.hex(), cleared.hex())
+    assert ADDRESS not in secured and b"correct" not in secured
+    print("ok   Real chip code: WPA3 and keyed after the handshake, neither after clear")
+    test(diag, stock, chip)
+    print("ok   Command 120: values, security, privacy, failures, and as the original when not connected")
     try:
         test(normal, stock)
     except AssertionError:

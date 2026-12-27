@@ -48,18 +48,21 @@ runs can crash `wlan`. Both carry the same 16-byte pair ID in their header (offs
 
 **Never share or commit the output.** It contains Nintendo's and Cypress's code.
 
-### Diagnostic build: real width and link rate
+### Diagnostic build: real width, link rate and WPA3
 
 The build also makes `subsdk0-diag.elf`. Used instead of `subsdk0.elf`, it lets the [probe](../docs/components/probe.md)
-read the real channel width, link rates and retries from the chip.
+read the real channel width, link rates and retries from the chip, and whether the connection is secured with WPA3.
 
 - It answers command 120 of the `wlan` service, which has no code behind it in the original and always fails.
 - It only reads, only when asked, and only while connected to a router. If the chip doesn't answer the first request, it
   sends no more. The router's address is left out.
+- The last of its 7 pages is the chip code's status (`struct switch_a3_sec_status`: flags and counters, no address and
+  no key) as the chip gives it, then the chip's `wpa_auth`.
 - `main` differs from the normal build in two instructions: `0xe5c24` leads to `hook_link_report`, and `0x62dec` to
   `hook_set_mode_diag`, which goes on to `hook_set_mode`.
 
-Tested with `driver/test/diagnostics.py`, and `emulate.py` passes on it too. Never run on a console.
+Tested with `driver/test/diagnostics.py`, which takes the status from the real chip code in the emulator, and
+`emulate.py` passes on it too. Never run on a console.
 
 ### Option: channels 149-165
 
@@ -69,7 +72,7 @@ py -3 tools/wlan_patch.py --channels-149 main driver/build/subsdk0.elf ../wlan_o
 
 Off by default. A console with factory code `U1` can then see and join 5 GHz channels 149-165 at up to 7.5 dBm, but not
 host local play there. Nintendo does not declare these channels for the EU OLED: using them is your own responsibility,
-and local rules apply. Never run on a console. The channel lists of other factory codes do not change.
+and local rules apply. It [works on an OLED](../docs/findings/console_tests.md). The channel lists of other factory codes do not change.
 Details: [channels 149-165](../docs/components/channel_patch.md).
 
 ## Every change to `main`

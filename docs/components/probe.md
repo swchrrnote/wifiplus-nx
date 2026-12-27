@@ -3,8 +3,8 @@
 A homebrew app that records what Horizon reports about its Wi-Fi, and answers the [PC speed tool](speedtest.md).
 
 **State:** 0.2.0 works on an OLED with HOS 20.3.0. The copy button (0.3.0) and the radio profile (0.4.0)
-work too. 0.5.0 adds the real width and link rates. It builds and its decoding was tested on the PC; nothing of it
-has been tested on the console yet.
+work too. 0.5.0 adds the real width and link rates, 0.6.0 the WPA3 check. Both build and their decoding was tested
+on the PC; neither has been tested on the console.
 
 ## What it does
 
@@ -13,7 +13,7 @@ At start it saves a report to `/switch/nxwlan-probe/report-<time>.txt`:
 | Section | Contents |
 |---|---|
 | system | Horizon and Atmosphere version, model, emuMMC or sysMMC, app memory mode, dock state, CPU clock, region, factory country codes, `wlan_config` settings, build IDs of `wlan` and `nifm` |
-| link | Connection type, channel, signal strength, radio profile ("setting"), security type, allowed channels, raw access-point and telemetry data, [width and rates](#width-and-rates) |
+| link | Connection type, channel, signal strength, radio profile ("setting"), security type, allowed channels, raw access-point and telemetry data, [width and rates](#width-and-rates), [WPA3 or not](#wpa3-or-not) |
 | scan | Raw results of a normal network scan |
 
 The report is saved once before the scan and again after it, so a failed scan doesn't lose the rest.
@@ -28,7 +28,7 @@ The report is saved once before the scan and again after it, so a failed scan do
 ## Width and rates
 
 Only with the diagnostic `wlan` build (`driver/diag.c`, `build/subsdk0-diag.elf`), on HOS 20.3.0, while connected to
-a router. That build answers `wlan` command 120 with 6 pages. Stock `wlan` fails the command, and the report then
+a router. That build answers `wlan` command 120 with 7 pages (6 before the WPA3 check, which the app still reads). Stock `wlan` fails the command, and the report then
 says these values need the diagnostic build.
 
 | Value | Source |
@@ -41,11 +41,33 @@ says these values need the diagnostic build.
 - A field is used only if the record's version has it and its length covers it.
 - The hex is not masked like other raw dumps, which would damage the counters. The router address in it is zeroed.
 
+## WPA3 or not
+
+Horizon shows a WPA3 network as WPA2, and will go on doing so. With the diagnostic build, the app asks the Wi-Fi chip
+instead, and shows the answer at start, after X, in the report and in the LINK reply (`security`):
+
+| Line | Meaning |
+|---|---|
+| `Security: WPA3 (confirmed by the Wi-Fi chip)` | The chip ran the WPA3 (SAE) handshake and installed its keys. `H2E` is added for the newer variant |
+| `Security: not WPA3, ...` | The chip's WPA3 code holds no keys. From `wpa_auth`: WPA2, WPA, or open or WEP |
+| `Security: unknown (...)` | Stock or normal `wlan`, no connection, or values that don't fit together. The reason is in brackets |
+
+Update the app and the diagnostic build together. The older app 0.5.0 can't read the 7-page answer.
+
+- WPA3 needs `keyed` 1 and method SAE in the chip's status. `keyed` is set only when the key exchange after SAE is
+  complete. It is cleared by each new password, when the radio goes down, and before any other network is joined, which
+  our driver asks for. A lost link alone does not clear it, but the report is only answered while connected.
+- Confidence: High from the source and the emulator, not yet seen on a console. If the chip refused the request to
+  clear before a later WPA2 join, the old answer would stay. The app notices, because Nintendo's WPA2 join sets `wpa_auth`
+  to `0xc0` and our WPA3 join to `0x80`, and then says "unknown".
+- `wpa_auth` reads as WPA2 on a WPA3 connection too, so it says nothing there. Its bit names are Broadcom's, as in
+  Linux `brcmfmac` (Medium). The report also lists the handshake counters.
+
 ## Deep probe
 
 The deep probe opens Nintendo's `wlan` module directly (15.0.0+) and calls only commands named "Get", plus the two
 that create a session. It ran without a crash on 20.3.0. The normal report uses three of these calls, for channel,
-signal and radio profile, and command 120 for [width and rates](#width-and-rates). Their formats are undocumented, so
+signal and radio profile, and command 120 for [width and rates](#width-and-rates) and [WPA3](#wpa3-or-not). Their formats are undocumented, so
 it could drop Wi-Fi or stop at an error screen. Each step is written to `deep-steps-<time>.txt` before the call, so a
 crash shows its cause.
 
@@ -83,6 +105,6 @@ files, for study on the PC. Nothing is written to system storage. The files are 
 |---|---|
 | `main.c` | Screen, buttons, start and exit |
 | `report.c` | Reports and deep probe |
-| `wifi.c` | Decodes the width and rate pages. No libnx, so it can run off the console |
+| `wifi.c` | Decodes the pages of command 120. No libnx, so it can run off the console |
 | `net.c` | Speed-test responder |
 | `dump.c` | Module copy |

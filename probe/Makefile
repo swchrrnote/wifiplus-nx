@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	nxwlan-probe
 APP_TITLE	:=	NX WLAN Probe
 APP_AUTHOR	:=	nx-wlan
-APP_VERSION	:=	0.5.0
+APP_VERSION	:=	0.6.0
 BUILD		:=	build
 SOURCES		:=	source
 DATA		:=	data
