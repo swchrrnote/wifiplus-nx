@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+- **Found why WPA3 is slow**: the firmware [drops the router's encrypted requests](findings/speed.md) to pack packets together.
 - **probe 0.8.0** and the diagnostic build count the encrypted messages that the firmware drops on WPA3, the
   [likely cause](findings/speed.md) of its low speed. Not run on a console yet.
 - [Guide for Horizon-OC](guides/horizon_oc_80mhz.md): how to use the 80 MHz fix on its own.

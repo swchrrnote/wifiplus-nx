@@ -55,12 +55,17 @@ At 80 MHz, WPA3 reached only 30-50 Mbit/s with the same link rate, and idle ping
 when each packet is sent on its own instead of many packed together (A-MPDU). With WPA3, the messages that switch packing on
 must be encrypted, so a fault there would explain it. [Three rounds](console_tests.md) fit that, but don't prove it. (Medium)
 
-**Likely cause:** the firmware's receive function for such messages (`0x19a58c`) drops every encrypted one except logins
+**Cause:** the firmware's receive function for such messages (`0x19a58c`) drops every encrypted one except logins
 (`0x19a9c4`). Nintendo's firmware was built without support for them. So the router's answers about packing never arrive.
-(High for the drop, read in the firmware. Medium-High that it explains the speed)
+(High for the drop: read in the firmware and counted on a console)
 
-The diagnostic build now counts these messages and notes whether the hardware had already decrypted them (`chip/rxlog.c`).
-That decides what the fix must do. Not run on a console yet.
+On a console, the diagnostic build (`chip/rxlog.c`) counted **50 of these messages, all dropped**, and the hardware had not
+decrypted any. The first four are 59 bytes long. That is what a request to start packing takes: 6 bytes of radio header, 24
+of address header, 8 for the encryption header, 9 of content, 8 for the signature and 4 for the checksum. The router repeats
+it and never gets an answer.
+
+**The fix** has to decrypt these messages in our chip code, check their signature and counter, and hand them on. Whether our
+own answers go out encrypted is still open; the router would ignore them otherwise.
 
 ## What limits WPA2 now
 

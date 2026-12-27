@@ -2,6 +2,19 @@
 
 What our builds did on a real console. OLED, HOS 20.3.0, Atmosphere 1.12.3, emuMMC.
 
+## 2026-12-27: dropped messages on WPA3
+
+Build with the chip's receive counter, WPA3 only, 80 MHz, channel 100.
+
+| Value after a speed test | Result |
+|---|---|
+| Encrypted management messages received | 50, all of the "action" kind |
+| Dropped by the firmware | 50 |
+| Decrypted by the hardware | None |
+| Length of the first four | 59 bytes each, the size of a request to start packing |
+
+This is [why WPA3 is slow](speed.md). (High)
+
 ## 2026-12-27: 80 MHz, WPA2 against WPA3
 
 Three rounds each, median with the range, in Mbit/s. Channel 100, -34 dBm, same link rates in both.
