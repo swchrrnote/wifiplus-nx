@@ -24,6 +24,7 @@ is known.
 | [channels](findings/channels.md) | Which channels can the hardware use, and at what power? |
 | [measurements](findings/measurements.md) | What did real runs show? |
 | [firmware](findings/firmware.md) | What runs on the Wi-Fi chip? |
+| [speed](findings/speed.md) | What keeps it near 150 Mbit/s? |
 | [wlan_module](findings/wlan_module.md) | How does Nintendo's driver set width and security? |
 | [wpa3](findings/wpa3.md) | What is missing for WPA3, and what is the route? |
 | [wpa3_and_sleep](findings/wpa3_and_sleep.md) | How can WPA3 be added without breaking sleep? |

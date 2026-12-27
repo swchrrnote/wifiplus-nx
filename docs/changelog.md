@@ -18,6 +18,7 @@
   yet.
 - **probe 0.5.0** and **speedtest**: show the real channel width, link rates and retries, if the diagnostic `wlan` build is
   installed. Not run on a console yet.
+- [Speed](findings/speed.md): what could limit it, and how to tell.
 - **Channel width**: the driver does ask for 80 MHz, and the country profile allows it. See [wlan](findings/wlan_module.md).
 - Correction: Nintendo's supplicant has WPA3 settings text but no WPA3 code. See [WPA3 research](findings/wpa3.md).
 - [Credits](credits.md) page, and the project is now licensed under GPL-2.0-only.

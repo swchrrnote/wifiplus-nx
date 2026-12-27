@@ -1,6 +1,16 @@
 # Better Wi-Fi for Horizon OS on Switch OLED: research and plan
 
-Status: Phase 1, measuring. An OLED on HOS 20.3.0 already allows channels 36-64 and 100-140 ([results](docs/findings/measurements.md)). 27 December 2026.
+Status, 27 December 2026: **waiting for the first console test.** Built and passing in an emulator, not run on a console:
+
+| Part | State |
+|---|---|
+| Loader that works on emuMMC only (Phase 3) | Built, [page](loader/README.md) |
+| Channels 149-165 (Phase 4) | Built, optional, [page](docs/components/channel_patch.md) |
+| WPA3 (Phase 6) | Built, [page](driver/README.md) |
+| Speed (Phase 5) | Cause still open. A diagnostic build is ready, [findings](docs/findings/speed.md) |
+
+The rest of this page is the original plan.
+
 Target: Switch OLED (HEG-001), Atmosphere, emuMMC only.
 
 ## 1. Recommendation
@@ -81,7 +91,7 @@ after the SD card is ready.
 **Design: three independent locks**, using a custom Atmosphere `loader.kip` (the technique Horizon-OC uses):
 
 1. Only the emuMMC boot entry in hekate references our loader.
-2. The loader checks `emummc::IsActive()` before doing anything.
+2. The loader asks the secure monitor whether emuMMC is active before doing anything.
 3. Our files live in a private folder that stock Atmosphere never reads.
 
 It also checks the exact `wlan` build ID and falls back to Nintendo's module on any mismatch, or if a
