@@ -1,8 +1,15 @@
 # Credits
 
-This project builds on other people's work. The only third-party material in this repository so far is `probe/Makefile`,
-adapted from the devkitPro libnx application template. If more is added, its original copyright and license notices come
-with it, and this page says which files.
+This project builds on other people's work.
+
+**Third-party files in this repository:**
+
+| Files | From | License |
+|---|---|---|
+| `chip/a3/` | Bruno St John, ios-on-switch-lmao, commit `ba7e0fb`, unmodified | [BSD-2-Clause-Patent](../chip/a3/LICENSE) |
+| `chip/boot.S` | Partly adapted from Bruno St John's `bootstrap.S` | [BSD-2-Clause-Patent](../chip/a3/LICENSE) |
+| Hook addresses in `tools/chip_patch.py` | Bruno St John's `image.h` | Credited here and in the file |
+| `probe/Makefile` | devkitPro libnx application template | Terms of the template |
 
 ## Research and code we rely on
 
@@ -33,7 +40,7 @@ modified code does.
 These fit together: BSD-2-Clause-Patent code can be combined with GPL-2.0-only code, and the result is distributed as
 GPL-2.0-only.
 
-This project's own code and documentation are licensed under **GPL-2.0-only**, see [LICENSE](../LICENSE). `probe/Makefile`
+The rest of this project's code and documentation is licensed under **GPL-2.0-only**, see [LICENSE](../LICENSE). `probe/Makefile`
 stays under the terms of the devkitPro template it is adapted from.
 
 ## Tools

@@ -16,6 +16,10 @@ This produces `probe/nxwlan-probe.nro`. `make clean` removes the build output.
 If it says `Please set DEVKITPRO`, run `export DEVKITPRO=/opt/devkitpro` first. In that shell the Windows-style path
 `/c/devkitPro` was not accepted.
 
+## WPA3 chip code
+
+See [wpa3_chip](components/wpa3_chip.md#building).
+
 ## PC tools
 
 Nothing to build. They need Python 3.9 or newer and no extra packages. On Windows, run them with

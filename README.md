@@ -12,11 +12,13 @@ Better Wi-Fi for Horizon OS on the **Switch OLED**, on **emuMMC only**: more 5 G
 | Folder | Contents |
 |---|---|
 | `probe/` | Measuring app for the console (`nxwlan-probe.nro`) |
+| `chip/` | WPA3 code for the Wi-Fi chip, mostly by Bruno St John. Never run yet |
 | `tools/` | PC-side Python tools |
 | `docs/` | Documentation |
 | `results/` | Your measurements, created by the first run. Private: may contain router addresses |
 
 ## License
 
-Copyright (C) 2026 swchrrnote. Licensed under GPL-2.0-only, see [LICENSE](LICENSE). There is no warranty. Not affiliated
+Copyright (C) 2026 swchrrnote. Licensed under GPL-2.0-only, see [LICENSE](LICENSE), except files that say otherwise:
+`chip/a3/` and `chip/boot.S` are BSD-2-Clause-Patent, copyright Bruno St John. See [credits](docs/credits.md). There is no warranty. Not affiliated
 with Nintendo.

@@ -10,6 +10,7 @@ is known.
 | [probe](components/probe.md) | Measuring app for the console | Works on an OLED (HOS 20.3.0) |
 | [speedtest](components/speedtest.md) | PC speed tool and its protocol | Works with an OLED; UDP download not reliable |
 | [widthcheck](components/widthcheck.md) | Linux script that shows the real channel width | Capture works; no clear answer yet |
+| [wpa3_chip](components/wpa3_chip.md) | WPA3 code for the Wi-Fi chip, and the tool that adds it | Builds and is byte-checked; never run |
 | [clm_dump](components/clm_dump.md) | Lists the channel profiles in the Wi-Fi firmware | Works on the known image |
 
 ## Findings
@@ -21,6 +22,7 @@ is known.
 | [firmware](findings/firmware.md) | What runs on the Wi-Fi chip? |
 | [wlan_module](findings/wlan_module.md) | How does Nintendo's driver set width and security? |
 | [wpa3](findings/wpa3.md) | What is missing for WPA3, and what is the route? |
+| [wpa3_and_sleep](findings/wpa3_and_sleep.md) | How can WPA3 be added without breaking sleep? |
 | [horizon_services](findings/horizon_services.md) | How does Horizon talk to Wi-Fi? |
 | [emummc_loading](findings/emummc_loading.md) | How can a change load on emuMMC only? |
 

@@ -44,8 +44,7 @@ It targets the exact image inside our `wlan`, byte for byte. (High)
 | Clears AP, 802.11u, traffic and station-monitor code | Local play uses AP mode, so it could break |
 | Changes one memory-protection region | Needed to reuse the AP code area |
 
-The code checks each area for a known stub before clearing it, so what is really cleared depends on patches applied
-earlier. That still has to be traced.
+We don't need any of this. See [WPA3 without breaking sleep](wpa3_and_sleep.md).
 
 ## Proposed route
 
@@ -60,7 +59,6 @@ distributed.
 
 - Does the scan label a WPA3 network as type 8? The probe's scan data shows this: byte 0x30 of each entry.
 - Do Horizon's settings screens let you pick or save such a network?
-- Can the freed memory be found without touching keep-alive and AP code?
 
 ## Credit
 
