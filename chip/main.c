@@ -3,6 +3,7 @@
 /* Connects Bruno St John's WPA3 code (a3/) to the firmware as one setting, "switch_sec_cfg". */
 #include "a3/abi.h"
 #include "a3/security.h"
+#include "pmf.h"
 #ifdef NXWLAN_RXLOG
 #include "rxlog.h"
 #endif
@@ -51,15 +52,21 @@ static int32_t doiovar(void *ctx, const struct iovar *record, uint32_t action, c
     if (action == 0)
         return switch_a3_sec_get(output, output_length);
 #endif
-    if (action == 1)
-        return switch_a3_sec_set(output, output_length);
+    if (action == 1) {
+        const int32_t result = switch_a3_sec_set(output, output_length);
+        if (result == 0)
+            pmf_setting(output);
+        return result;
+    }
     return -23; /* unsupported */
 }
 
 static uint32_t down(void *ctx)
 {
-    if (ctx == &context)
+    if (ctx == &context) {
         switch_a3_sec_down();
+        pmf_wipe();
+    }
     return 0;
 }
 

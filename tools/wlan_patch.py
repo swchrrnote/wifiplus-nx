@@ -224,7 +224,7 @@ def patch_main(segments, driver, symbols, chip_elf, channels_149=False, wide=Fal
     if channels_149:
         whole = channel_patch.patch(whole)  # after chip_patch, which insists on the stock image
     data[at:at + FIRMWARE_SIZE] = whole[:FIRMWARE_SIZE]
-    for site, _, name, original in chip_patch.hooks(chip_symbols):
+    for site, _, name, original in chip_patch.HOOKS:
         place = FIRMWARE + site - chip_patch.BASE
         new = whole[site - chip_patch.BASE:][:4].hex()
         changes.append((place, original, new, f"chip firmware {site:#x}: {name}"))

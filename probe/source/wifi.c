@@ -266,6 +266,9 @@ static void rxlog_text(const Wifi *w, WifiPrint print) {
     for (unsigned i = 0; i < 16; i++)
         if (r.subtype[i]) print("    subtype %u%s: %u\n", i, i == 10 ? " (disassoc)" : i == 12 ? " (deauth)" :
                                 i == 13 ? " (action)" : "", (unsigned)r.subtype[i]);
+    print("  of these, decrypted by our chip code: %u\n  mic_failed: %u\n  replayed: %u\n  not_handled: %u\n",
+          (unsigned)r.result[RXLOG_DECRYPTED], (unsigned)r.result[RXLOG_BAD_MIC], (unsigned)r.result[RXLOG_REPLAYED],
+          (unsigned)r.result[RXLOG_NOT_HANDLED]);
     for (unsigned i = 0; i < kept_samples(&r); i++) {
         const struct rxlog_sample *s = &r.sample[i];
         char status[2 * RXLOG_STATUS + 1] = {0}, bytes[2 * sizeof(s->bytes) + 1] = {0};

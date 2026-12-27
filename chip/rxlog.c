@@ -2,11 +2,8 @@
 /* Copyright (C) 2026 swchrrnote */
 /* Only in build/wpa3-diag.elf. With PMF the firmware's management receive function (0x19a58c) drops every protected
  * frame except authentication. This records which ones arrive, and whether the hardware already decrypted them.
- * It changes nothing: every frame goes on to the original with the same registers and stack. */
+ * pmf.c calls it before it decrypts anything, so only what arrived is recorded. It changes nothing itself. */
 #include "rxlog.h"
-
-/* What the firmware passes to 0x19a58c, apart from these: r1 = osh. There are no arguments on the stack. */
-void rxlog_note(void *wlc, void *unused, const uint8_t *status, const void *packet);
 
 static struct rxlog_record record;
 static void *chip;
@@ -80,12 +77,7 @@ void rxlog_note(void *wlc, void *unused, const uint8_t *status, const void *pack
     }
 }
 
-/* Replaces the tail branch at 0x19d180. Only r0-r3, r12 and lr may change in a call, and they are put back. */
-__attribute__((naked, section(".text.rxlog_entry"))) void rxlog_entry(void)
+void rxlog_result(enum rxlog_result result)
 {
-    __asm__ volatile("push {r0-r3, r12, lr}\n"
-                     "bl rxlog_note\n"
-                     "pop {r0-r3, r12, lr}\n"
-                     "ldr pc, =0x19a58d\n"
-                     ".ltorg\n");
+    record.result[result]++;
 }

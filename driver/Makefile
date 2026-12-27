@@ -10,8 +10,8 @@ SIZE    := $(DEVKITA64)/bin/aarch64-none-elf-size
 BUILD   := build
 CHIP    := ../chip/build/wpa3
 # Bytes each chip build takes behind the firmware image: 3 of padding, then code and zeroed data.
-CHIP_CODE_SIZE      := 12823
-CHIP_DIAG_CODE_SIZE := 13519
+CHIP_CODE_SIZE      := 14807
+CHIP_DIAG_CODE_SIZE := 15567
 
 # -mgeneral-regs-only: our hooks must not touch floating point registers. -mstrict-align: chip memory needs it.
 FLAGS   := -march=armv8-a -mtune=cortex-a57 -mgeneral-regs-only -mstrict-align -mbranch-protection=none -mcmodel=small \

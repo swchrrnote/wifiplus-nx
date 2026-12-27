@@ -8,7 +8,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { RXLOG_MAGIC = 0x314c5852 /* RXL1 */, RXLOG_VERSION = 1, RXLOG_SAMPLES = 4 };
+enum { RXLOG_MAGIC = 0x314c5852 /* RXL1 */, RXLOG_VERSION = 2, RXLOG_SAMPLES = 4 };
+/* What pmf.c did with each frame counted in `total`. */
+enum rxlog_result { RXLOG_DECRYPTED, RXLOG_BAD_MIC, RXLOG_REPLAYED, RXLOG_NOT_HANDLED, RXLOG_RESULTS };
 enum { RXLOG_STATUS = 24, RXLOG_CCMP = 8, RXLOG_BODY = 6, RXLOG_KEPT = 10 };
 
 struct rxlog_sample { /* one of the first unicast protected action frames */
@@ -28,9 +30,13 @@ struct rxlog_record {
     uint16_t subtype[16];         /* the same by subtype */
     uint32_t actions;             /* unicast action frames among them */
     struct rxlog_sample sample[RXLOG_SAMPLES];
+    uint32_t result[RXLOG_RESULTS];
 };
-_Static_assert(sizeof(struct rxlog_sample) == 44 && sizeof(struct rxlog_record) == 232, "record layout");
+_Static_assert(sizeof(struct rxlog_sample) == 44 && sizeof(struct rxlog_record) == 248, "record layout");
 
+/* Called by pmf.c before it changes a frame, and then with what it did. */
+void rxlog_note(void *wlc, void *unused, const uint8_t *status, const void *packet);
+void rxlog_result(enum rxlog_result result);
 void rxlog_reset(void *wlc);
 void rxlog_read(struct rxlog_record *to);
 #endif

@@ -24,23 +24,57 @@ everything to Nintendo's original code.
 | `chip/a3/` | Bruno's files, **unmodified**, commit `ba7e0fb` | BSD-2-Clause-Patent |
 | `chip/boot.S` | Start-up hooks. Two adapted from Bruno's `bootstrap.S`, one new | BSD-2-Clause-Patent |
 | `chip/main.c` | Registers the setting with the firmware | GPL-2.0-only |
+| `chip/pmf.c` | Decrypts the router's protected management frames | GPL-2.0-only |
+| `chip/rxlog.c` | Diagnostic build only: records those frames | GPL-2.0-only |
 | `chip/wpa3.ld`, `chip/Makefile` | Build | GPL-2.0-only |
 | `tools/chip_patch.py` | Adds the code to a firmware copy | GPL-2.0-only |
+
+## Protected management frames
+
+With WPA3, the router encrypts some management messages, among them its requests and answers for packing frames together
+(A-MPDU). The firmware's receive function (`0x19a58c`) drops every encrypted one except authentication, which leaves
+WPA3 [slow](../findings/speed.md). `pmf.c` decrypts them before that function sees them.
+
+**Handled:** action, deauthentication and disassociation frames that are addressed to us by the current WPA3 router, are
+whole in chip memory, use key id 0 and carry 2 to 512 bytes of content. CCMP-128 is done in software (IEEE 802.11
+12.5.3). The MIC and the packet number must be right. Only then is the frame rewritten: the content moves to where the
+CCMP header was, the MIC is left out, and the Protected bit is cleared. Everything else goes on exactly as it arrived,
+and the firmware drops and counts it as before.
+
+**Key:** the linker sends `a3/security.c`'s call to `switch_a3_wpa_plumb_tk` through `pmf.c`, which keeps the expanded
+pairwise key and the router's address. A new key replaces them and restarts the packet number check. The same key
+installed again does not. A new setting, clearing it and `down` wipe them. The diagnostic record holds no key.
+
+**Known gap:** an unencrypted deauthentication, disassociation or robust action frame is still accepted while PMF is
+active, as before. PMF is meant to reject these, so a nearby attacker can still disconnect the console.
+
+**Not known:** whether the chip encrypts our own answers. That code is in the chip's ROM. If it does not, the router
+ignores them, while the chip may think that packing is on. SA Query has no handler in the firmware's RAM code, so decrypting it does not by itself get it answered.
+
+**Cost:** about 70,000 instructions for a typical request, and up to 830,000 for the largest accepted frame. Someone nearby
+can send false frames to waste this time, but can't change anything with them.
+
+**Known gap in the login code:** if the firmware ever logs in again by itself, without a new setting from the driver, the
+key exchange that follows is not answered. The driver sends a new setting before every connection, so this should not occur.
+
+**State:** passes the emulator test (`chip/test/pmf.py`), including the example in the 802.11 standard (M.9.2). Reviewed
+separately. The handling of deauthentication and disassociation after decryption is in the ROM, which the emulator doesn't
+have. Not yet run on a console.
 
 ## Size
 
 | | Bytes |
 |---|---|
-| Our code and data | 12,820 |
+| Our code and data | 14,804 (diagnostic build 15,564) |
 | Limit we set | 16,384 |
 | Working memory while running | about 1,100, plus short-lived packet buffers |
-| Chip memory pool | 194,812 |
+| Chip memory pool | 192,828 |
 
-That is about 7% of the pool.
+That is about 8% of the pool. Decrypting adds at most 272 bytes of stack on the receive path.
 
 ## Every change to the original firmware
 
-Nine places, 32 bytes. Nothing is removed.
+Ten places, 40 bytes, of which 37 differ. Nothing is removed.
 
 | Address | Type | Leads to | Purpose |
 |---|---|---|---|
@@ -50,6 +84,7 @@ Nine places, 32 bytes. Nothing is removed.
 | `0x1a7d0c` | Call | `switch_a3_rx_entry` | Pick up the router's handshake replies |
 | `0x1a6c8c` | Call | `switch_a3_auth_tx_hook` | Start the WPA3 handshake |
 | `0x19bf52` | Call | `switch_a3_eapol_rx_hook` | Handle key messages |
+| `0x19d180` | Jump | `pmf_entry` | Decrypt protected management frames, **then go on to `0x19a58c`** |
 | `0x1ea03c` | Pointer | `switch_a3_rsn_build_hook` | Security details in the join request |
 | `0x1ea040` | Pointer | `switch_a3_rsn_calc_hook` | Their size |
 | `0x1ea054` | Pointer | `switch_a3_rsn_parse_hook` | Read the router's security details |
@@ -60,9 +95,9 @@ out.
 
 ## Diagnostic build
 
-`make` also builds `wpa3-diag.elf`, for the driver's diagnostic build. It has one more hook, at `0x19d180`, which counts
-encrypted management messages (`rxlog.c`). It changes nothing in how they are handled and keeps no addresses. Test:
-`chip/test/rxlog.py`.
+`make` also builds `wpa3-diag.elf`, for the driver's diagnostic build. It has the same hooks. It also records encrypted
+management messages as they arrive (`rxlog.c`), and counts how many were decrypted, had a wrong MIC, were repeats or
+were not handled. It keeps no addresses and no key. Tests: `chip/test/rxlog.py`, `chip/test/pmf.py`.
 
 ## Building
 
@@ -88,7 +123,7 @@ file. **Never share or commit its output:** it contains Nintendo's and Cypress's
 | Check | Result |
 |---|---|
 | Input is the image from our own console | Yes, byte for byte |
-| Changes outside the nine hooks | None |
+| Changes outside the ten hooks | None |
 | Hook targets, read back with `objdump` | All correct |
 | Wrong firmware file | Refused |
 | Handshake, keys and wrong passwords | Pass in the [emulator test](wpa3_test.md) |

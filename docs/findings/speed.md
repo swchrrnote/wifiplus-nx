@@ -64,7 +64,8 @@ decrypted any. The first four are 59 bytes long. That is what a request to start
 of address header, 8 for the encryption header, 9 of content, 8 for the signature and 4 for the checksum. The router repeats
 it and never gets an answer.
 
-**The fix** has to decrypt these messages in our chip code, check their signature and counter, and hand them on. Whether our
+**The fix** ([`chip/pmf.c`](../components/wpa3_chip.md#protected-management-frames)) decrypts these messages in our chip code,
+checks their signature and counter, and hands them on. It works in the emulator and has not run on a console yet. Whether our
 own answers go out encrypted is still open; the router would ignore them otherwise.
 
 ## What limits WPA2 now

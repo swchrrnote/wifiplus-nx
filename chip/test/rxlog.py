@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 swchrrnote
-"""Tests the diagnostic record of protected management frames (rxlog.c) with the firmware's own receive code.
+"""Tests the diagnostic record of protected management frames (rxlog.c, without a WPA3 key) with the firmware's own receive code.
 
   py -3.12 chip/test/rxlog.py firmware.bin chip/build/wpa3-diag.elf
 
@@ -15,7 +15,7 @@ from unicorn import UC_HOOK_CODE, UcError
 from unicorn.arm_const import *
 
 SITE, RECEIVE, MANAGEMENT, RXOFF = 0x19D180, 0x19CFF8, 0x19A58C, 36
-RECORD, SIZE = 232, 32 + 232
+RECORD, SIZE = 248, 32 + 248
 ENTRY = REGS + SAVED + [UC_ARM_REG_R12, UC_ARM_REG_SP, UC_ARM_REG_LR]
 
 
@@ -58,7 +58,7 @@ class Receiver:
         if direct:  # only our own function: the firmware first fetches the rest of such a frame from the host
             c.w32(pkt + 8, c.r32(pkt + 8) + RXOFF)
             c.uc.mem_write(pkt + 12, struct.pack("<H", len(frame)))
-            c.call("rxlog_note", c.wlc, 0, c.put(status), pkt)
+            c.call("pmf_receive", c.wlc, 0, c.put(status), pkt)
             return
         before = struct.unpack("<256I", c.r(self.counters, 0x400))
         try:
@@ -73,10 +73,11 @@ class Receiver:
         rc, data = self.c.iovar(0, bytes(SIZE))
         assert rc == 0
         magic, version, size, undec, join, total, *rest = struct.unpack_from("<IHH3I16HI", data, 32)
-        assert (magic, version, size) == (0x314C5852, 1, RECORD)
+        assert (magic, version, size) == (0x314C5852, 2, RECORD)
         sub, actions = rest[:16], rest[16]
         samples = [struct.unpack_from("<24sHH14sBB", data, 32 + 56 + 44 * i) for i in range(4)]
-        return dict(undec=undec, join=join, total=total, sub=sub, actions=actions, samples=samples, raw=data[32:])
+        return dict(undec=undec, join=join, total=total, sub=sub, actions=actions, samples=samples, raw=data[32:],
+                    result=list(struct.unpack_from("<4I", data, 32 + 232)))
 
 
 CCMP = bytes.fromhex("0100002000000000")
@@ -124,6 +125,7 @@ def main():
     ours.receive(0x40D0, CCMP + ADDBA[:3], split=100, direct=True)
     r = ours.record()
     assert r["total"] == 9 and r["actions"] == 6 and r["undec"] == total_dropped and r["join"] == 0, r
+    assert r["result"] == [0, 0, 0, r["total"]], "without a key nothing is handled"
     assert r["sub"] == [0] * 10 + [1, 0, 1, 7, 0, 0], r["sub"]
     status, length, more, got, captured, htc = r["samples"][0]
     assert (length, more, captured, htc) == (6 + 24 + 8 + len(ADDBA) + 4, 0, 10, 0) and got == CCMP + ADDBA[:2] + bytes(4)
