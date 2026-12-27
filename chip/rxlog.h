@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { RXLOG_MAGIC = 0x314c5852 /* RXL1 */, RXLOG_VERSION = 3, RXLOG_SAMPLES = 4 };
+enum { RXLOG_MAGIC = 0x314c5852 /* RXL1 */, RXLOG_VERSION = 4, RXLOG_SAMPLES = 4 };
 enum { RXLOG_BA = 4, RXLOG_BA_BODY = 9 }; /* block ack frames kept from the start and at the end */
 /* What pmf.c did with each frame counted in `total`. */
 enum rxlog_result { RXLOG_DECRYPTED, RXLOG_BAD_MIC, RXLOG_REPLAYED, RXLOG_NOT_HANDLED, RXLOG_RESULTS };
@@ -44,15 +44,17 @@ struct rxlog_record {
     uint32_t block_acks;                /* decrypted block ack frames */
     struct rxlog_ba first[RXLOG_BA];    /* the first of them */
     struct rxlog_ba last[RXLOG_BA];     /* the most recent: number n (from 0) is in last[n % RXLOG_BA] */
+    uint32_t sent, not_sent;            /* our own frames that were encrypted, or dropped because that failed */
 };
 _Static_assert(sizeof(struct rxlog_sample) == 44 && sizeof(struct rxlog_ba) == 16 &&
-                   sizeof(struct rxlog_record) == 380, "record layout");
+                   sizeof(struct rxlog_record) == 388, "record layout");
 
 /* Called by pmf.c before it changes a frame, and then with what it did. */
 void rxlog_note(void *wlc, void *unused, const uint8_t *status, const void *packet);
 void rxlog_result(enum rxlog_result result);
 /* Called by pmf.c with a frame that it has just decrypted. */
 void rxlog_decrypted(void *wlc, const void *packet);
+void rxlog_sent(int encrypted);
 void rxlog_reset(void *wlc);
 void rxlog_read(struct rxlog_record *to);
 #endif

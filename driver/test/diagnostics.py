@@ -18,8 +18,8 @@ SETTINGS = {"chanspec": 0xE06A, "vhtmode": 1, "nmode": 1, "ampdu_ba_wsize": 64, 
 STATION = bytes(range(1, 181))
 ADDRESS = bytes.fromhex("06aabbccddee")
 PAGES, WPA_AUTH = 19, 0x80
-RECORD_SIZE, RXLOG_PAGE = 380, 8  # struct rxlog_record (chip/rxlog.h), and its first page
-RECORD = struct.pack("<IHH", 0x314C5852, 3, RECORD_SIZE) + bytes(i % 251 for i in range(RECORD_SIZE - 8))
+RECORD_SIZE, RXLOG_PAGE = 388, 8  # struct rxlog_record (chip/rxlog.h), and its first page
+RECORD = struct.pack("<IHH", 0x314C5852, 4, RECORD_SIZE) + bytes(i % 251 for i in range(RECORD_SIZE - 8))
 COUNTERS = ("txampdu", "txmpdu", "rxampdu", "rxmpdu", "txaddbareq", "rxaddbaresp", "rxaddbareq", "txaddbaresp", "noba")
 # Text as Broadcom's "dump ampdu" gives it, with names that only contain the ones we look for.
 DUMP = (b"AMPDU Tx counters:\ntxampdu 120 txmpdu 1500 txmpduperampdu 13 noba 7 (06:aa:bb:cc:dd:ee)\n"
@@ -172,7 +172,7 @@ def chip_status(main_path, chip_elf):
     assert chip.eapol(way.m3()) == 1 and way.on_ack(chip.sent.pop()[1])
     secured = chip.iovar(0, bytes(32))[1]
     record = chip.iovar(0, bytes(32 + RECORD_SIZE))[1]
-    assert record[:32] == secured and struct.unpack_from("<IHH", record, 32) == (0x314C5852, 3, RECORD_SIZE)
+    assert record[:32] == secured and struct.unpack_from("<IHH", record, 32) == (0x314C5852, 4, RECORD_SIZE)
     assert chip.configure(op=0) == 0
     return secured, chip.iovar(0, bytes(32))[1]
 

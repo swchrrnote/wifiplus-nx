@@ -104,6 +104,14 @@ void rxlog_decrypted(void *wlc, const void *packet)
     record.block_acks++;
 }
 
+void rxlog_sent(int encrypted)
+{
+    if (encrypted)
+        record.sent++;
+    else
+        record.not_sent++;
+}
+
 void rxlog_result(enum rxlog_result result)
 {
     record.result[result]++;

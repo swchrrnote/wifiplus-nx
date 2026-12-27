@@ -3,7 +3,11 @@
 /* With PMF the firmware's management receive function (0x19a58c) drops every protected frame except authentication, so
  * the router's requests to start A-MPDU never arrive. A protected action, deauthentication or disassociation frame from
  * the WPA3 router is decrypted here (CCMP-128, IEEE 802.11 12.5.3) and passed on as an unprotected frame. Every other
- * frame, and any that fails a check, goes on exactly as it arrived. */
+ * frame, and any that fails a check, goes on exactly as it arrived.
+ *
+ * The other direction: the ROM can encrypt our own such frames (wlc_mfp_tx_ucast), but the firmware's replacements for
+ * two ROM functions leave out what starts it, so the router ignores our answers. We put both back: the station's PMF flag
+ * when the key is installed, and the call when a frame is queued. */
 #include "pmf.h"
 #include "a3/abi.h"
 #ifdef NXWLAN_RXLOG
@@ -267,6 +271,58 @@ void pmf_setting(const struct switch_a3_sec_cfg *cfg)
     pmf.armed = cfg->op == SWITCH_A3_SEC_OP_CONFIGURE && cfg->akm == AKM_SAE;
 }
 
+enum { CFG_WSEC = 80, CFG_AP = 6, SCB_FLAGS = 8, SCB_CFG = 16, SCB_ADDRESS = 20, PMF_ON = 0x200, WLC_MFP = 0x68c };
+
+/* From now on the ROM leaves room for the CCMP header in our unicast action, deauthentication and disassociation frames,
+ * and marks them. In the ROM the code for the association response sets the station's flag (0x3f482), if the router and
+ * the "mfp" setting agree. The firmware clears it when the station is reset (0x192378). The network's flag is normally
+ * there already, from "mfp", but the firmware's code for "wsec" (0x196fc4) would drop it. `peer` is the address inside the
+ * station's record: a3/security.c passes it so, and the record's link to its network confirms it. */
+static void protect_ours(uint8_t *bsscfg, const uint8_t *peer)
+{
+    uint8_t *scb = (uint8_t *)(uintptr_t)peer - SCB_ADDRESS;
+    if (((uintptr_t)scb & 3) || *(uint8_t **)(scb + SCB_CFG) != bsscfg || bsscfg[CFG_AP])
+        return;
+    *(uint32_t *)(bsscfg + CFG_WSEC) |= PMF_ON;
+    *(uint32_t *)(scb + SCB_FLAGS) |= PMF_ON;
+}
+
+/* A management frame is about to be queued: the step that the firmware's 0x197754 lacks and the ROM's 0x28a80 has.
+ * Returns 0 if the frame must not be sent. */
+int pmf_transmit(void *wlc, struct packet *packet);
+
+int pmf_transmit(void *wlc, struct packet *packet)
+{
+    enum { MARKED = 0x20000000 };
+    typedef int (*protect_fn)(void *mfp, struct packet *packet, void *scb);
+    const protect_fn rom_mfp_tx_ucast = (protect_fn)0x5d24d;
+    const uint32_t *words = (const uint32_t *)packet; /* 6: the packet's flags, 10: its station */
+    void *mfp = *(void **)((uint8_t *)wlc + WLC_MFP);
+    if (!(words[6] & MARKED) || (packet->data[4] & 1) || !mfp)
+        return 1;
+    /* Without a key the ROM reports success but leaves the frame as it is, with a gap where the CCMP header belongs. */
+    const int sent = rom_mfp_tx_ucast(mfp, packet, (void *)(uintptr_t)words[10]) == 0 &&
+                     packet->data[1] & FC_PROTECTED >> 8;
+#ifdef NXWLAN_RXLOG
+    rxlog_sent(sent);
+#endif
+    return sent;
+}
+
+/* Replaces the call to 0x1a360 at 0x1977d4, and makes it. If the frame could not be encrypted it goes to the function's
+ * own code for frames it can't send (0x197832), which frees it. */
+__attribute__((naked, section(".text.pmf_tx_entry"))) void pmf_tx_entry(void)
+{
+    __asm__ volatile("push {r0-r3, r12, lr}\n"
+                     "bl pmf_transmit\n"
+                     "cmp r0, #0\n"
+                     "pop {r0-r3, r12, lr}\n"
+                     "beq 1f\n"
+                     "ldr pc, =0x1a361\n"
+                     "1: ldr pc, =0x197833\n"
+                     ".ltorg\n");
+}
+
 /* The linker sends a3/security.c's call here (--wrap), so that we see the pairwise key it gives the hardware. */
 void __real_switch_a3_wpa_plumb_tk(void *wlc, void *bsscfg, const uint8_t *tk, uint32_t tk_len, uint32_t cipher,
                                    const uint8_t *peer);
@@ -289,4 +345,5 @@ void __wrap_switch_a3_wpa_plumb_tk(void *wlc, void *bsscfg, const uint8_t *tk, u
     }
     pmf.wlc = wlc;
     pmf.keyed = 1;
+    protect_ours(bsscfg, peer);
 }

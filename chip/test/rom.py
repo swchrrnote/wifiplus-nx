@@ -10,7 +10,7 @@ import os, random, struct, sys
 from emulate import Chip
 from unicorn import UC_HOOK_MEM_READ
 
-MAGIC, LIMIT, SIZE, STATUS, RECORD = 0x3147524E, 0xB0000, 0xA0000, 32, 380
+MAGIC, LIMIT, SIZE, STATUS, RECORD = 0x3147524E, 0xB0000, 0xA0000, 32, 388
 
 
 def ask(c, params, buf, length=None, action=0, shared=False):

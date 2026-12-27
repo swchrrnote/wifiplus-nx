@@ -27,6 +27,7 @@ HOOKS = [
     (0x1EA040, "pointer", "switch_a3_rsn_calc_hook", "93e31900"),
     (0x1EA054, "pointer", "switch_a3_rsn_parse_hook", "89eb0200"),
     (0x19D180, "jump", "pmf_entry", "fdf704ba"),
+    (0x1977D4, "call", "pmf_tx_entry", "82f6c4fd"),
 ]
 
 

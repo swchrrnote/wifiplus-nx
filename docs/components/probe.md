@@ -86,12 +86,11 @@ That build gives no link values. Connect to Wi-Fi, start the app, and when it sa
   crash keeps what was read. An existing file is never overwritten.
 - `chip-rom-<time>.txt` records the bytes read, their SHA-256 and whether a second read gave the same. B skips the
   second read.
-- The driver hands out 36 bytes per call, 18,205 calls in all. How long that takes is untested (a guess: under a
-  minute per read).
+- The driver hands out 36 bytes per call, 18,205 calls in all.
 - If the chip does not give a part, the app stops after five tries. Turn airplane mode on and off to start from 0.
 - The file is Cypress's code, for your own study: never share or commit it.
 
-Tested off the console only.
+On a console it read the whole ROM, twice with the same result.
 
 ## Deep probe
 

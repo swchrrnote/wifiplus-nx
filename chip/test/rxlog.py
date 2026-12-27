@@ -15,7 +15,7 @@ from unicorn import UC_HOOK_CODE, UcError
 from unicorn.arm_const import *
 
 SITE, RECEIVE, MANAGEMENT, RXOFF = 0x19D180, 0x19CFF8, 0x19A58C, 36
-RECORD, SIZE = 380, 32 + 380
+RECORD, SIZE = 388, 32 + 388
 ENTRY = REGS + SAVED + [UC_ARM_REG_R12, UC_ARM_REG_SP, UC_ARM_REG_LR]
 
 
@@ -84,7 +84,7 @@ class Receiver:
         rc, data = self.c.iovar(0, bytes(SIZE))
         assert rc == 0
         magic, version, size, undec, join, total, *rest = struct.unpack_from("<IHH3I16HI", data, 32)
-        assert (magic, version, size) == (0x314C5852, 3, RECORD)
+        assert (magic, version, size) == (0x314C5852, 4, RECORD)
         sub, actions = rest[:16], rest[16]
         samples = [struct.unpack_from("<24sHH14sBB", data, 32 + 56 + 44 * i) for i in range(4)]
         return dict(undec=undec, join=join, total=total, sub=sub, actions=actions, samples=samples, raw=data[32:],

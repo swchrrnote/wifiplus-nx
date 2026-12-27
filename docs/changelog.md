@@ -2,6 +2,10 @@
 
 ## 2026-12-27
 
+- **Found the second half of slow WPA3**: Nintendo's firmware leaves out the step that encrypts the console's own answers,
+  although [the chip's ROM has it](findings/speed.md#slow-on-wpa3). The chip code now puts it back. **probe 0.9.1** counts these
+  frames. Not run on a console yet.
+- The ROM reader works on a console: the whole ROM, read twice with the same result.
 - **probe 0.9.0** and a separate [ROM reader build](components/probe.md#chip-rom-copy) copy the Wi-Fi chip's ROM for study on one's
   own PC. The diagnostic build also records what the router's requests to start and stop packing say. Not run on a console yet.
 - **Fix for slow WPA3**: the chip code [decrypts the router's encrypted management messages](components/wpa3_chip.md#protected-management-frames)

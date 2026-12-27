@@ -88,7 +88,7 @@ py -3 tools/wlan_patch.py main driver/build/subsdk0-rom.elf ../wlan_rom_output
 - The [probe](../docs/components/probe.md#chip-rom-copy) writes the copy to the SD card. It is Cypress's code: never
   share or commit it. Go back to the normal or diagnostic build afterwards.
 
-Tested with `driver/test/rom.py` and `emulate.py`. Not yet run on a console.
+Tested with `driver/test/rom.py` and `emulate.py`, and used once on a console.
 
 ### Option: 80 MHz
 

@@ -42,7 +42,7 @@ $(BUILD)/wpa3.bin: $(BUILD)/wpa3.elf
 
 # Hooks are reached only through the patched firmware, so tell the linker to keep them.
 HOOKS := wpa3_attach wpa3_early_attach switch_a3_rx_entry switch_a3_auth_tx_hook switch_a3_eapol_rx_hook \
-         switch_a3_rsn_build_hook switch_a3_rsn_calc_hook switch_a3_rsn_parse_hook pmf_entry
+         switch_a3_rsn_build_hook switch_a3_rsn_calc_hook switch_a3_rsn_parse_hook pmf_entry pmf_tx_entry
 
 $(BUILD)/wpa3.elf: $(OBJS) wpa3.ld
 	$(CC) $(LDFLAGS) $(addprefix -Wl$(comma)-u$(comma),$(HOOKS)) $(OBJS) -o $@

@@ -68,9 +68,19 @@ it and never gets an answer.
 checks their signature and counter, and hands them on. On a console it decrypted
 [all 1,296 messages](console_tests.md), but **WPA3 is still as slow**.
 
-**What is left:** most likely our own answers go out unencrypted, and the router ignores them. It keeps asking, and seems to
-call packing off each time. (Medium) The chip sends them from its built-in ROM, which is not in the firmware file, so the next
-step is to read that ROM on a console.
+**The second half: our own answers go out unencrypted,** and the router ignores them. This showed in the chip's built-in ROM,
+which we [copied from a console](../components/probe.md#chip-rom-copy):
+
+- The ROM's function for queueing a management frame (`0x28a80`) encrypts protected ones (`0x28adc` calls `0x5d24c`, named
+  `wlc_mfp_tx_ucast` in its messages).
+- Nintendo's firmware redirects that function to its own copy at `0x197754`. **The copy lacks this step.**
+- The ROM also marks the router as one that uses PMF when the connection is accepted (`0x3f466`). The firmware's copy of that
+  function doesn't. The switch for PMF is read in 50 places of the ROM and in none of the firmware.
+
+(High: read in the code, and reproduced by running the real ROM and firmware in an emulator)
+
+So the chip was made with PMF, and the firmware update for it was built without. The fix sets the mark and calls the ROM's own
+function again. In the emulator, the frames then match the 802.11 standard byte for byte. Not yet run on a console.
 
 ## What limits WPA2 now
 

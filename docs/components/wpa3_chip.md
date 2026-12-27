@@ -49,8 +49,16 @@ installed again does not. A new setting, clearing it and `down` wipe them. The d
 **Known gap:** an unencrypted deauthentication, disassociation or robust action frame is still accepted while PMF is
 active, as before. PMF is meant to reject these, so a nearby attacker can still disconnect the console.
 
-**Not known:** whether the chip encrypts our own answers. That code is in the chip's ROM. If it does not, the router
-ignores them, while the chip may think that packing is on. SA Query has no handler in the firmware's RAM code, so decrypting it does not by itself get it answered.
+**Our own frames:** the chip's ROM can encrypt them, but the firmware replaces two ROM functions with copies that leave
+out what starts it ([how this was found](../findings/speed.md#slow-on-wpa3)). `pmf.c` puts both back. When the WPA3 key is
+installed it sets the PMF flag of the network and of the router (`0x200`), so that the ROM leaves room for the CCMP header.
+When such a frame is queued, it calls the ROM's own function (`0x5d24c`). A frame that can't be encrypted is freed, not sent.
+Other frames, and WPA2, don't have the mark and go the usual way.
+
+The ROM marks every action frame, also the few that the standard leaves unencrypted (public, HT and VHT ones). That is how
+the chip's maker wrote it. If a router ignores a change of channel width or power saving on WPA3, look here first.
+
+SA Query has no handler in the firmware's RAM code, so decrypting it does not by itself get it answered.
 
 **Cost:** about 70,000 instructions for a typical request, and up to 830,000 for the largest accepted frame. Someone nearby
 can send false frames to waste this time, but can't change anything with them.
@@ -61,22 +69,23 @@ key exchange that follows is not answered. The driver sends a new setting before
 **State:** passes the emulator test (`chip/test/pmf.py`), including the example in the 802.11 standard (M.9.2). Reviewed
 separately. The handling of deauthentication and disassociation after decryption is in the ROM, which the emulator doesn't
 have. On a console it
-[decrypted all 1,296 messages](../findings/console_tests.md), but WPA3 did not get faster.
+[decrypted all 1,296 messages](../findings/console_tests.md), but WPA3 did not get faster. The encryption of our own frames passes a test with the chip's real ROM
+(`chip/test/pmf_tx.py`), and has not run on a console yet.
 
 ## Size
 
 | | Bytes |
 |---|---|
-| Our code and data | 14,804 (diagnostic build 15,932, ROM reader 16,052) |
+| Our code and data | 14,940 (diagnostic build 16,108, ROM reader 16,228) |
 | Limit we set | 16,384 |
 | Working memory while running | about 1,100, plus short-lived packet buffers |
-| Chip memory pool | 192,828 |
+| Chip memory pool | 192,692 |
 
 That is about 8% of the pool. Decrypting adds at most 272 bytes of stack on the receive path.
 
 ## Every change to the original firmware
 
-Ten places, 40 bytes, of which 37 differ. Nothing is removed.
+Eleven places, 44 bytes. Nothing is removed.
 
 | Address | Type | Leads to | Purpose |
 |---|---|---|---|
@@ -87,6 +96,7 @@ Ten places, 40 bytes, of which 37 differ. Nothing is removed.
 | `0x1a6c8c` | Call | `switch_a3_auth_tx_hook` | Start the WPA3 handshake |
 | `0x19bf52` | Call | `switch_a3_eapol_rx_hook` | Handle key messages |
 | `0x19d180` | Jump | `pmf_entry` | Decrypt protected management frames, **then go on to `0x19a58c`** |
+| `0x1977d4` | Call | `pmf_tx_entry` | Encrypt our own protected frames, **then call `0x1a360`** |
 | `0x1ea03c` | Pointer | `switch_a3_rsn_build_hook` | Security details in the join request |
 | `0x1ea040` | Pointer | `switch_a3_rsn_calc_hook` | Their size |
 | `0x1ea054` | Pointer | `switch_a3_rsn_parse_hook` | Read the router's security details |
@@ -137,7 +147,7 @@ file. **Never share or commit its output:** it contains Nintendo's and Cypress's
 | Check | Result |
 |---|---|
 | Input is the image from our own console | Yes, byte for byte |
-| Changes outside the ten hooks | None |
+| Changes outside the eleven hooks | None |
 | Hook targets, read back with `objdump` | All correct |
 | Wrong firmware file | Refused |
 | Handshake, keys and wrong passwords | Pass in the [emulator test](wpa3_test.md) |
