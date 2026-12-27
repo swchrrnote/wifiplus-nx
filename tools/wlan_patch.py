@@ -3,13 +3,16 @@
 # Copyright (C) 2026 swchrrnote
 """Add WPA3 to a copy of the Switch's Wi-Fi module (wlan 20.3.0), on the PC.
 
-  py -3 wlan_patch.py [--channels-149] main ../driver/build/subsdk0.elf output_folder [../chip/build/wpa3.elf]
+  py -3 wlan_patch.py [--80mhz] [--channels-149] main ../driver/build/subsdk0.elf output_folder [../chip/build/wpa3.elf]
 
 "main" is the compressed file from your own console's wlan ExeFS. It is never changed. Two files are written:
 a patched "main" and our add-on module "subsdk0". Nothing is ever overwritten.
 The output contains Nintendo's and Cypress's code: never share or commit it.
 
 With build/subsdk0-diag.elf instead, the probe app can also read the real channel width and link rate.
+
+--80mhz lets an OLED use 5 GHz channels up to 80 MHz wide, as its driver was meant to. Without it the link stays at 20 MHz.
+See docs/findings/speed.md.
 
 --channels-149 is off by default. It lets a console with factory code U1 see and join 5 GHz channels 149-165, which
 Nintendo does not declare for the EU OLED: using it is your own responsibility, see docs/components/channel_patch.md.
@@ -51,6 +54,11 @@ HOOKS = [
 # Only with --channels-149: local play must never be hosted on the added channels.
 CHANNEL_HOOKS = [
     (0x0EFE50, "b804ff97", "call", "hook_host_frequency", "no local play hosting on 5745 MHz and above"),
+]
+# Only with --80mhz. wlan starts its supplicant with six options. The fifth is "-K" if a debug setting is on, and otherwise
+# an empty text, where the option parser stops. So it never reads the sixth, which says that this is an OLED. This swaps them.
+WIDE_CHANGES = [
+    (0x0EF7A4, "e92302a9", "e82702a9", "options: the model before the empty one, so that it is read"),
 ]
 # Only if the add-on is the diagnostic build (subsdk0-diag.elf), which has these functions.
 DIAGNOSTIC_HOOKS = [
@@ -174,7 +182,7 @@ def branch(site, target, link):
     return struct.pack("<I", (0x94000000 if link else 0x14000000) | offset >> 2 & 0x3FFFFFF)
 
 
-def patch_main(segments, driver, symbols, chip_elf, channels_149=False):
+def patch_main(segments, driver, symbols, chip_elf, channels_149=False, wide=False):
     """Returns (new segments, [(address, old, new, note)])."""
     try:
         code, chip_symbols = chip_patch.load_elf(chip_elf)
@@ -187,6 +195,11 @@ def patch_main(segments, driver, symbols, chip_elf, channels_149=False):
     if "hook_link_report" in symbols:
         replaced = {site for site, *_ in DIAGNOSTIC_HOOKS}
         hooks = [hook for hook in hooks if hook[0] not in replaced] + DIAGNOSTIC_HOOKS
+    for site, original, new, note in WIDE_CHANGES if wide else []:
+        if text[site:site + 4].hex() != original:
+            raise Refused(f"unexpected instruction at {site:#x}")
+        text[site:site + 4] = bytes.fromhex(new)
+        changes.append((site, original, new, note))
     for site, original, kind, name, note in hooks:
         if text[site:site + 4].hex() != original:
             raise Refused(f"unexpected instruction at {site:#x}")
@@ -253,7 +266,7 @@ def build_driver(driver, symbols, pair_id):
     return write_nso(header, segments, symbols["module_bss_end"] - symbols["module_data_end"], b"\0")
 
 
-def run(main_path, driver_path, chip_path, say=print, channels_149=False):
+def run(main_path, driver_path, chip_path, say=print, channels_149=False, wide=False):
     """Returns {"main": bytes, "subsdk0": bytes}. Raises Refused or ValueError if anything is not as expected."""
     raw = open(main_path, "rb").read()
     header, segments, zeroed = read_nso(raw)
@@ -267,7 +280,7 @@ def run(main_path, driver_path, chip_path, say=print, channels_149=False):
     name_at, name_size = struct.unpack_from("<I", raw, 0x1C)[0], struct.unpack_from("<I", raw, 0x2C)[0]
 
     driver, symbols = load_driver(driver_path)
-    new, changes = patch_main(segments, driver, symbols, chip_path, channels_149)
+    new, changes = patch_main(segments, driver, symbols, chip_path, channels_149, wide)
     # The hooks in main lead to fixed places in one build of subsdk0. The same id in both lets the loader see a mix.
     pair_id = hashlib.sha256(b"".join(data for _, data in new + driver)).digest()[:PAIR_ID_SIZE]
     header = bytearray(header)
@@ -288,6 +301,8 @@ def run(main_path, driver_path, chip_path, say=print, channels_149=False):
     for address, old, now, note in changes:
         say(f"{address:#08x}  {old} -> {now}  {note}")
     say(f"{len(changes)} places changed, {count} bytes. Nothing else in main changed.")
+    if wide:
+        say("Option --80mhz is ON: an OLED can use 5 GHz channels up to 80 MHz wide. Other models stay at 20 MHz.")
     if channels_149:
         say("Option --channels-149 is ON: a U1 console can use 5 GHz channels 149-165 at up to 7.5 dBm, but not host "
             "local play there.\nNintendo does not declare these channels for the EU OLED. Using them is your own "
@@ -320,7 +335,8 @@ def write_files(folder, files):
 def main():
     args = sys.argv[1:]
     channels_149 = "--channels-149" in args
-    args = [a for a in args if a != "--channels-149"]
+    wide = "--80mhz" in args
+    args = [a for a in args if a not in ("--channels-149", "--80mhz")]
     if len(args) not in (3, 4) or any(a.startswith("--") for a in args):
         sys.exit(__doc__)
     folder = args[2]
@@ -330,7 +346,7 @@ def main():
         for name in ("main", "subsdk0"):
             if os.path.lexists(os.path.join(folder, name)):
                 raise Refused(f"{name} already exists in {folder}")
-        files = run(args[0], args[1], chip, channels_149=channels_149)
+        files = run(args[0], args[1], chip, channels_149=channels_149, wide=wide)
         write_files(folder, files)
         for name, data in files.items():
             print(f"{name}: {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}")

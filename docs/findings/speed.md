@@ -1,47 +1,68 @@
 # What limits the speed?
 
-**State:** open. An OLED on HOS 20.3.0 never passed about 150 Mbit/s on 5 GHz ([measurements](measurements.md)). Everything here
-comes from reading the module. The [diagnostic build](../../driver/README.md) can settle it, but has not run on a console yet.
+**In short:** the link runs at **20 MHz** instead of 80, because of a fault in Nintendo's `wlan`. It means to use 80 MHz on an
+OLED, but never reads the option that says so. One changed instruction fixes that in the emulator. Not tried on a console yet.
 
-## Most likely: a 20 MHz link
+## Measured
 
-UDP upload reached 147 Mbit/s. That is 85% of the 173 Mbit/s that a 20 MHz link can carry, and it was the same with the router
-set to 20 MHz. (Medium)
+An OLED on HOS 20.3.0, channel 100, router on Auto up to 80 MHz, read from the chip with the
+[diagnostic build](../../driver/README.md):
 
-It isn't clear why the link would be that narrow. These parts look right:
-
-| Step | Finding |
+| Value | Result |
 |---|---|
-| The driver asks for 80 MHz | Yes, `bw_cap` 7 on an OLED (High) |
-| The radio is off at that moment, as such a change normally requires | Yes, `0x6b6a0` switches it off first and nothing in between switches it on (High) |
-| The country profile allows 80 MHz | Yes, for every profile (High) |
-| The driver narrows it again later | Not found in station mode (Medium) |
+| Width | 20 MHz |
+| `bw_cap` for 5 GHz | 1: only 20 MHz allowed. 7 would allow 80 MHz |
+| Link rate | 173.3 Mbit/s both ways, the most that 20 MHz can carry |
+| Failed or repeated packets | 0 |
+| Best speed | 146 Mbit/s, 84% of the link rate |
 
-The driver logs an error from the chip but carries on, so a refused setting would go unnoticed.
+So the radio link is excellent, only narrow. Switching the controllers off changed little: 117 instead of 101-106 Mbit/s
+down, the same up. (High)
 
-## If the link is 80 MHz after all
+## The fault
 
-We found no fixed limit near 150 Mbit/s in `wlan`: no waiting loop, rate limiter or call to another process for each
-packet. (Medium) These could still hold it back:
+`wlan` contains the program `wpa_supplicant` and starts it with six options (`0xef620`):
 
-| Candidate | Evidence | Confidence | Test |
-|---|---|---|---|
-| Bluetooth shares the antenna and airtime | Station mode sets `btc_dynctl` to 3 (`0x6c030`). Its meaning is inside the chip | Low | Compare with all controllers and audio disconnected |
-| Receiving is slow on one CPU core | A 90-frame queue drops new frames when full (`0xe9ef0`), and a low-priority thread empties it (`0xe986c`) | Low to Medium | Repeat at 1785 MHz |
-| Too few frames under way when sending | 128 per queue | Low | Compare upload with latency |
-
-**Not the limit:** the PCIe connection to the chip, which is more than ten times faster (High), and power saving, which stays awake
-under traffic (Medium).
-
-## Reading the diagnostic
-
-| `bw_cap` | Width | Meaning |
+| | Normal console | With the debug setting `force_record_wpa_key` |
 |---|---|---|
-| 7 | 80 MHz | The link is fine. Compare its rate with the measured speed |
-| 7 | 20 MHz | Allowed, but not used: look at how the connection is made |
-| 1 | 20 MHz | The chip refused the setting, or something undid it |
+| 1 to 4 | name, `-iwlan0`, `-D...`, `-C...` | the same |
+| 5 | **an empty text** | `-K` |
+| 6 | `-pprod_model=aula` on an OLED | the same |
 
-## For comparison
+The option parser (`0x118580`) stops at the first item that doesn't start with `-`. That is the empty fifth one, so the
+sixth is never read. The driver doesn't learn that it runs on an OLED and allows only 20 MHz (`0x6c030`). (High: Nintendo's own
+code in an emulator, and `bw_cap` on a console)
 
-Bruno St John reports about 330 Mbit/s on the same chip with his own driver (Low, not published yet). A 20 MHz link can't carry
-that, so the hardware isn't the limit.
+Leave the debug setting alone. By its name, it records Wi-Fi keys.
+
+## The fix
+
+`tools/wlan_patch.py --80mhz` swaps options 5 and 6, so the model comes first and the empty text last:
+
+| Address | Original | New |
+|---|---|---|
+| `0xef7a4` | `stp x9, x8, [sp, #0x20]` | `stp x8, x9, [sp, #0x20]` |
+
+In the emulator, from the options to the requests to the chip (`driver/test/width.py`):
+
+- One request changes: `bw_cap` for 5 GHz goes from 1 to 7 when the console joins networks.
+- Local play, the other modes and other models send the same as before.
+
+## What to expect
+
+80 MHz links carry up to 867 Mbit/s, but the console won't reach that. The next limits are likely to be in receiving:
+
+- **Small buffers:** with the default 64 KiB, one download reached 80-84 Mbit/s here, and with 1 MiB 106-116.
+- **UDP download** loses a third to a half of the packets even at 100 Mbit/s, so the receive path has little to spare.
+- `wlan` uses one 90-frame queue and a low-priority thread for receiving (`0xe9ef0`, `0xe986c`).
+
+Bruno St John reports about 330 Mbit/s on the same chip with his own driver (Low, not published yet).
+
+## Ruled out
+
+| Suspect | Why |
+|---|---|
+| The country profile | The firmware's own code allows 80 MHz for every profile (High) |
+| The join command | It names a 20 MHz channel, but Bruno St John's driver does the same (Medium) |
+| Bluetooth | Little difference with the controllers off (Medium) |
+| The PCIe connection to the chip | More than ten times faster (High) |

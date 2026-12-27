@@ -18,8 +18,8 @@ of radio settings. The function at `0x6c030` sends them to the chip.
 | 1/2 to 1/4 | Other modes | 1 (20 MHz) | 0 |
 | 2/0 to 2/4 | Other modes | 1 (20 MHz) | 0 |
 
-- The OLED test is a model check: product model 6 is passed on as `prod_model=aula`, and `0x6b5b0` turns that into the
-  80 MHz branch. (High)
+- The OLED test is a model check: product model 6 is passed on as `prod_model=aula`, and `0x6b5b0` would turn that into the
+  80 MHz branch, but [it never gets there](speed.md). (High)
 - 2.4 GHz is always 20 MHz. (High)
 - A separate reset routine at `0x6b900` sets both bands to 20 MHz and turns `vhtmode` off. (High)
 
@@ -28,23 +28,8 @@ of radio settings. The function at `0x6c030` sends them to the chip.
 The request also looks well made: the driver takes the radio down first, and the reset routine is only seen running when a
 session closes. (Medium)
 
-**1/1/0 is a request, not a result.** It names the settings the driver sends. The chip and the router agree on the real width
-later, and nothing in Horizon reports it.
-
-Yet [our speed tests](measurements.md) look like 20 MHz.
-
-| Suspect | Result |
-|---|---|
-| The driver doesn't ask for 80 MHz | Ruled out. The model name is set to `aula` for model 6 (`0xdf968`), passed on at start (`0xef71c`) and compared at `0x6b650`. The chip then gets `bw_cap` 7 (High) |
-| The country profile forbids it | Ruled out. The firmware's own flag function (`0x1ad860`), run in an emulator, allows 40 and 80 MHz for `JP/1` and every other profile (High) |
-| The join command asks for 20 MHz | Unlikely. It names a 20 MHz channel (`0x1000` in the channel value), but Bruno St John's published driver does the same with this firmware (Medium) |
-
-What is left:
-
-1. The chip still ends up at 20 MHz. The code that decides this is in the chip's ROM, which we don't have.
-2. The link is wider, and something else limits speed to about 150 Mbit/s.
-
-Only the running chip can tell these apart.
+**1/1/0 is a request, not a result.** The chip reports that it was only ever allowed 20 MHz. The model option never reaches the
+driver because of a fault in how `wlan` starts its supplicant. See [speed](speed.md).
 
 ## Reading the real width
 

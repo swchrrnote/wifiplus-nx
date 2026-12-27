@@ -4,7 +4,8 @@ Better Wi-Fi for Horizon OS on the **Switch OLED**, on **emuMMC only**: WPA3, mo
 
 **State:** **WPA3 works on a real OLED**, including after sleep, and WPA2 still works as before
 ([first test](docs/findings/console_tests.md)). That is one console and one router so far, and local play is untested. A phone
-hotspot on channel 149 works too. What limits the speed is still being measured.
+hotspot on channel 149 works too. The link runs at only 20 MHz because of a
+[fault in Nintendo's driver](docs/findings/speed.md); a fix is built but not tried on a console yet.
 
 Only for system version 20.3.0 with Atmosphere 1.12.3.
 

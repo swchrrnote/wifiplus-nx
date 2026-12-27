@@ -62,7 +62,17 @@ read the real channel width, link rates and retries from the chip, and whether t
   `hook_set_mode_diag`, which goes on to `hook_set_mode`.
 
 Tested with `driver/test/diagnostics.py`, which takes the status from the real chip code in the emulator, and
-`emulate.py` passes on it too. Never run on a console.
+`emulate.py` passes on it too. It [works on an OLED](../docs/findings/console_tests.md).
+
+### Option: 80 MHz
+
+```sh
+py -3 tools/wlan_patch.py --80mhz main driver/build/subsdk0.elf ../wlan_output
+```
+
+Off by default until it has been tried on a console. It repairs a [fault in the original](../docs/findings/speed.md) that keeps
+an OLED at 20 MHz on 5 GHz. One instruction changes, at `0xef7a4`. Other models are not affected. Tested with
+`driver/test/width.py`. It can be combined with the other options.
 
 ### Option: channels 149-165
 
