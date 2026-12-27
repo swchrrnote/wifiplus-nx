@@ -3,8 +3,8 @@
 A homebrew app that records what Horizon reports about its Wi-Fi, and answers the [PC speed tool](speedtest.md).
 
 **State:** 0.2.0 works on an OLED with HOS 20.3.0. The copy button (0.3.0) and the radio profile (0.4.0)
-work too. 0.5.0 adds the real width and link rates, 0.6.0 the WPA3 check. Both build and their decoding was tested
-on the PC; neither has been tested on the console.
+work too. 0.5.0 adds the real width and link rates, 0.6.0 the WPA3 check. Both
+[work on an OLED](../findings/console_tests.md) with the diagnostic build.
 
 ## What it does
 
@@ -57,9 +57,9 @@ Update the app and the diagnostic build together. The older app 0.5.0 can't read
 - WPA3 needs `keyed` 1 and method SAE in the chip's status. `keyed` is set only when the key exchange after SAE is
   complete. It is cleared by each new password, when the radio goes down, and before any other network is joined, which
   our driver asks for. A lost link alone does not clear it, but the report is only answered while connected.
-- Confidence: High from the source and the emulator, not yet seen on a console. If the chip refused the request to
-  clear before a later WPA2 join, the old answer would stay. The app notices, because Nintendo's WPA2 join sets `wpa_auth`
-  to `0xc0` and our WPA3 join to `0x80`, and then says "unknown".
+- Confidence: High, from the source, the emulator and [a console](../findings/console_tests.md). If the chip refused the request to
+  clear before a later WPA2 join, the old answer would stay. `wpa_auth` doesn't reveal that: the chip reports `0x80` for
+  both, as a console showed.
 - `wpa_auth` reads as WPA2 on a WPA3 connection too, so it says nothing there. Its bit names are Broadcom's, as in
   Linux `brcmfmac` (Medium). The report also lists the handshake counters.
 

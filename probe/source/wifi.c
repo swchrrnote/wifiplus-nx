@@ -110,8 +110,8 @@ static bool sec_valid(const Wifi *w) {
 WifiSecurity wifi_security(const Wifi *w) {
     if (!sec_valid(w)) return WIFI_SEC_UNKNOWN;
     if (w->sec[AT_SEC_KEYED] == 0) return WIFI_SEC_NOT_WPA3;
-    // For WPA3 our driver sets wpa_auth to 0x80, Nintendo's WPA2 join sets 0xc0. If they disagree, "keyed" is left over
-    // from an earlier connection that the chip failed to clear.
+    // Our driver sets wpa_auth to 0x80 for WPA3. Any other value belongs to another kind of connection. It doesn't
+    // tell WPA2 apart: the chip reports 0x80 there too.
     if ((w->sec_missing & 2) || sec_u32(w, WIFI_STATUS) != 0x80) return WIFI_SEC_UNKNOWN;
     return w->sec[AT_SEC_KEYED] == 1 && w->sec[AT_SEC_AKM] == AKM_SAE ? WIFI_SEC_WPA3 : WIFI_SEC_UNKNOWN;
 }

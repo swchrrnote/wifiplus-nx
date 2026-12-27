@@ -2,6 +2,29 @@
 
 What our builds did on a real console. OLED, HOS 20.3.0, Atmosphere 1.12.3, emuMMC.
 
+## 2026-12-27: diagnostic build
+
+Includes channels 149-165. Channel 100, router on Auto up to 80 MHz, PC on a cable, handheld, CPU 1020 MHz.
+
+| Test | Result |
+|---|---|
+| Router on WPA2 and WPA3 | The chip says: not WPA3, WPA2 |
+| Router on WPA3 only | **The chip says: WPA3, with H2E** |
+| Link | **20 MHz**, 173.3 Mbit/s both ways, no failed or repeated packets |
+| `bw_cap` for 5 GHz | 1, so only 20 MHz is allowed |
+
+| Speed in Mbit/s | Controllers on | Controllers off |
+|---|---|---|
+| Download, 1 connection, 64 KiB buffer | 84 | 80 |
+| Download, 1 connection, 1 MiB buffer | 106 | 116 |
+| Download, 4 connections | 101 | 117 |
+| Upload, 1 and 4 connections | 136, 136 | 137, 136 |
+| Upload, UDP | 145 | 146 |
+
+- **WPA3 is proven** by the chip's own report, and so is H2E. (High)
+- **The 20 MHz link is the speed limit,** and its cause is a [fault in `wlan`](speed.md). (High)
+- `wpa_auth` reads as `0x80` on a WPA2 connection too, although `wlan` sets `0xc0`. So it can't help to tell WPA2 from WPA3.
+
 ## 2026-12-27: channels 149-165
 
 The build with `--channels-149`, on a console with factory code `U1`.
@@ -24,8 +47,8 @@ The build with `--channels-149`, on a console with factory code `U1`.
 **WPA3 only on the same hotspot, channel 149:** connects, at the second try.
 
 - **H2E works.** The phone announces this newer WPA3 login, which our driver then uses. A PC next to it saw the
-  announcement: WPA3 only, element 244 with value `0x20`. (High for the announcement and the connection, Medium that H2E was
-  used: the chip's own report was not read)
+  announcement: WPA3 only, element 244 with value `0x20`. (High for the announcement and the connection.
+  That H2E is used was seen later on the home network, in the chip's own report)
 - **The first try failed with 2110-2100.** `nifm` gives that code if a join is refused before association with a status it has
   no name for. A failed WPA3 login gives 2110-2101, and a wrong password 2110-2201, so the phone most likely refused the
   step after the login. The status itself isn't shown. Entering the password again worked. (Medium)
@@ -56,4 +79,4 @@ Still open:
 - What made the phone refuse the first WPA3 try, if it happens again.
 - The original driver on the same WPA3-only network. It should fail, which would complete the proof.
 - Local play, sleep for longer than a minute, and other routers.
-- The build with the diagnostic.
+- The build with 80 MHz.
