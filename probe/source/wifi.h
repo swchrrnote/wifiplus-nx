@@ -9,7 +9,7 @@
 
 #define WIFI_REPLY 0x2c   // bytes in one reply
 #define WIFI_PAGE 36      // data bytes in one reply
-#define WIFI_PAGES 15     // older diagnostic builds send 6, 7 or 8: the same without the last ones
+#define WIFI_PAGES 19     // older diagnostic builds send 6, 7, 8 or 15: the same with a shorter end, or none
 #define WIFI_STATION_PAGES 5
 #define WIFI_STATION (WIFI_STATION_PAGES * WIFI_PAGE)
 #define WIFI_STATUS 32    // bytes of struct switch_a3_sec_status (chip/a3/sec_wire.h), first on the security page

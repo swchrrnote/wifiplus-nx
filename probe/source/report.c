@@ -2,6 +2,7 @@
 // Copyright (C) 2026 swchrrnote
 // Collects everything Horizon will tell us about its Wi-Fi without changing any setting.
 #include "probe.h"
+#include "rompage.h"
 #include "wifi.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -266,6 +267,20 @@ static void system_section(void) {
     if (R_FAILED(rc)) out("module ids unavailable: 0x%x\n", rc);
 }
 
+// The ROM reader wlan build answers command 120 with ROM, a new page each call. One look is enough to know it.
+static bool s_rom_build;
+static u8 s_rom_first[sizeof(struct romdump_page)]; // that look's page, so that the copy need not wait for it again
+static bool s_rom_kept;
+
+bool report_rom_build(void) { return s_rom_build; }
+
+bool report_rom_first(u8 *reply) {
+    bool kept = s_rom_kept;
+    if (kept) memcpy(reply, s_rom_first, sizeof(s_rom_first));
+    s_rom_kept = false;
+    return kept;
+}
+
 // Command 120 gives the real width and rates, but only with the diagnostic wlan build. Stock wlan
 // fails it. The driver hands out one page per call, so readers take turns.
 static bool wifi_read(Service *svc, Wifi *wifi) {
@@ -274,10 +289,14 @@ static bool wifi_read(Service *svc, Wifi *wifi) {
     WifiRound round = {0};
     int state = 0;
     mutexLock(&lock);
-    for (int i = 0; i < 2 * WIFI_PAGES && state == 0; i++) {
+    for (int i = 0; i < 2 * WIFI_PAGES && state == 0 && !s_rom_build; i++) {
         Probe p;
         probe(svc, 120, 0, NULL, 0, &p);
         state = R_SUCCEEDED(p.rc) && p.raw_size >= WIFI_REPLY ? wifi_feed(&round, p.raw) : -1;
+        if (state < 0 && R_SUCCEEDED(p.rc) && p.raw_size >= ROM_REPLY && rom_is_reply(p.raw)) {
+            memcpy(s_rom_first, p.raw, sizeof(s_rom_first));
+            s_rom_kept = s_rom_build = true;
+        }
     }
     mutexUnlock(&lock);
     if (state != 1) return false;
@@ -353,6 +372,7 @@ static void link_section(void) {
     link_line(line, sizeof(line), &wifi, &have_wifi);
     out("status: %s\n", line);
     if (have_wifi) wifi_text(&wifi, out);
+    else if (s_rom_build) out("wifi: this wlan build reads the chip ROM and gives no link values\n");
     else out("wifi: width, rates and retries need the diagnostic wlan build (HOS 20.3.0, connected to a router)\n");
     ui_log("Link: %s", line);
     char security[WIFI_SECURITY_LINE];

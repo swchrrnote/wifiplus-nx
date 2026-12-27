@@ -253,6 +253,28 @@ void wifi_rxlog_verdict(const Wifi *w, char *dst, size_t size) {
              yes && !no ? "yes" : no && !yes ? "no" : "unknown");
 }
 
+static unsigned le16(const uint8_t *at) { return at[0] | at[1] << 8; }
+
+// One decrypted block ack frame, IEEE 802.11 9.6.5. Its number counts from 0; the time is from the first of them.
+static void ba_line(WifiPrint print, unsigned number, const struct rxlog_ba *f, uint32_t start) {
+    const uint8_t *b = f->body;
+    char what[96];
+    uint32_t after = f->time - start; // microseconds, the low half of the chip's timer
+    if (f->length >= 9 && b[1] == 0)
+        snprintf(what, sizeof(what), "ADDBA request, token %u, TID %u, window %u, %s, timeout %u, from %u", b[2],
+                 le16(b + 3) >> 2 & 15, le16(b + 3) >> 6, le16(b + 3) & 2 ? "immediate" : "delayed", le16(b + 5),
+                 le16(b + 7) >> 4);
+    else if (f->length >= 9 && b[1] == 1)
+        snprintf(what, sizeof(what), "ADDBA response, token %u, status %u, TID %u, window %u, timeout %u", b[2],
+                 le16(b + 3), le16(b + 5) >> 2 & 15, le16(b + 5) >> 6, le16(b + 7));
+    else if (f->length >= 6 && b[1] == 2)
+        snprintf(what, sizeof(what), "DELBA, TID %u, sent by the %s, reason %u", le16(b + 2) >> 12,
+                 le16(b + 2) & 0x800 ? "originator" : "recipient", le16(b + 4));
+    else
+        snprintf(what, sizeof(what), "block ack action %u, only %u bytes", b[1], f->length);
+    print("    %u at %u.%03u ms: %s\n", number, (unsigned)(after / 1000), (unsigned)(after % 1000), what);
+}
+
 static void rxlog_text(const Wifi *w, WifiPrint print) {
     char verdict[WIFI_VERDICT_LINE];
     wifi_rxlog_verdict(w, verdict, sizeof(verdict));
@@ -279,6 +301,11 @@ static void rxlog_text(const Wifi *w, WifiPrint print) {
               s->more, s->htc, status1, !!(status1 & DECATTEMPTED), !!(status1 & DECERROR));
         print("      status %s\n      ccmp+body %s\n", status, bytes);
     }
+    print("  block_ack_frames (decrypted, from the router): %u\n", (unsigned)r.block_acks);
+    for (unsigned n = 0; n < r.block_acks && n < RXLOG_BA; n++) ba_line(print, n, &r.first[n], r.first[0].time);
+    // Then the last ones, without those just listed.
+    for (unsigned n = r.block_acks > 2 * RXLOG_BA ? r.block_acks - RXLOG_BA : RXLOG_BA; n < r.block_acks; n++)
+        ba_line(print, n, &r.last[n % RXLOG_BA], r.first[0].time);
 }
 
 void wifi_text(const Wifi *w, WifiPrint print) {

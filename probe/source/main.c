@@ -32,7 +32,7 @@ void ui_log(const char *fmt, ...) {
     va_end(va);
 }
 
-static void ui_flush(void) {
+void ui_flush(void) {
     mutexLock(&s_log_lock);
     for (; s_tail != s_head; s_tail++) printf("%s\n", s_log[s_tail % LINES]);
     mutexUnlock(&s_log_lock);
@@ -127,6 +127,7 @@ int main(void) {
     save(s_report);
     if (sock && R_FAILED(net_start())) ui_log("Could not start the speed-test thread");
     ui_log("\nX: repeat report    Y: deep probe    -: copy modules    +: exit");
+    bool rom_offered = false, rom_armed = false;
 
     bool armed = false;
     u64 next_ip = 0;
@@ -134,7 +135,7 @@ int main(void) {
         padUpdate(&pad);
         u64 down = padGetButtonsDown(&pad);
         if (down & HidNpadButton_Plus) break;
-        if (g_testing && (down & (HidNpadButton_X | HidNpadButton_Y | HidNpadButton_A | HidNpadButton_Minus))) {
+        if (g_testing && (down & (HidNpadButton_X | HidNpadButton_Y | HidNpadButton_A | HidNpadButton_Minus | HidNpadButton_R))) {
             ui_log("Wait for the PC speed test to finish.");
             down = 0;
         }
@@ -145,12 +146,31 @@ int main(void) {
             save(s_report);
         }
         if (down & HidNpadButton_Minus) dump_modules(OUT_DIR "/modules");
+        if (!rom_offered && report_rom_build()) {
+            rom_offered = true;
+            ui_log("\nThis wlan build reads the Wi-Fi chip's ROM.    R: read chip ROM");
+        }
+        if (rom_armed && (down & HidNpadButton_A)) {
+            rom_armed = false;
+            rom_dump(OUT_DIR, &pad);
+            continue; // the buttons of this round are used up
+        } else if (rom_armed && (down & HidNpadButton_B)) {
+            rom_armed = false;
+            ui_log("Cancelled.");
+        } else if (rom_offered && (down & HidNpadButton_R)) {
+            rom_armed = true;
+            armed = false;
+            ui_log("\nRead the chip ROM to the SD card: stay connected to Wi-Fi and don't put the console to sleep."
+                   "\nIt only reads, but a bad read could stop Wi-Fi until a reboot (hold POWER for 12 s)."
+                   "\nThe file is for your own study: never share it.    A: start    B: cancel");
+        }
         if (armed && (down & HidNpadButton_A)) {
             armed = false;
             report_deep(s_deep);
             save(s_report);
         } else if (down & HidNpadButton_Y) {
             armed = true;
+            rom_armed = false;
             ui_log("\nDeep probe asks the Wi-Fi module directly. It only reads, but it could drop"
                    "\nWi-Fi or stop at an error screen. If so, hold POWER for 12 s and reboot."
                    "\nRun the PC speed test first. A: go ahead    B: cancel");

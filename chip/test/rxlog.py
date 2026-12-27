@@ -15,8 +15,19 @@ from unicorn import UC_HOOK_CODE, UcError
 from unicorn.arm_const import *
 
 SITE, RECEIVE, MANAGEMENT, RXOFF = 0x19D180, 0x19CFF8, 0x19A58C, 36
-RECORD, SIZE = 248, 32 + 248
+RECORD, SIZE = 380, 32 + 380
 ENTRY = REGS + SAVED + [UC_ARM_REG_R12, UC_ARM_REG_SP, UC_ARM_REG_LR]
+
+
+def ba(data, at):
+    return struct.unpack_from("<I", data, 32 + at)
+
+
+def entry(data, at):
+    """struct rxlog_ba: (time, the filled part of the content)."""
+    time, length, body, unused = struct.unpack_from("<IB9sH", data, 32 + at)
+    assert length <= 9 and body[length:] == bytes(9 - length) and unused == 0
+    return time, body[:length]
 
 
 class Receiving(Chip):
@@ -73,11 +84,12 @@ class Receiver:
         rc, data = self.c.iovar(0, bytes(SIZE))
         assert rc == 0
         magic, version, size, undec, join, total, *rest = struct.unpack_from("<IHH3I16HI", data, 32)
-        assert (magic, version, size) == (0x314C5852, 2, RECORD)
+        assert (magic, version, size) == (0x314C5852, 3, RECORD)
         sub, actions = rest[:16], rest[16]
         samples = [struct.unpack_from("<24sHH14sBB", data, 32 + 56 + 44 * i) for i in range(4)]
         return dict(undec=undec, join=join, total=total, sub=sub, actions=actions, samples=samples, raw=data[32:],
-                    result=list(struct.unpack_from("<4I", data, 32 + 232)))
+                    result=list(struct.unpack_from("<4I", data, 32 + 232)), block_acks=ba(data, 248)[0],
+                    first=[entry(data, 252 + 16 * i) for i in range(4)], last=[entry(data, 316 + 16 * i) for i in range(4)])
 
 
 CCMP = bytes.fromhex("0100002000000000")
@@ -134,6 +146,7 @@ def main():
     assert r["samples"][2][3] == CCMP + ADDBA[:2] + bytes(4) and r["samples"][2][5] == 1, "HT control"
     assert r["samples"][3][3][:6] == b"\x01\x02" + b"\xF0" * 4, "short"
     assert OWN not in r["raw"] and AP not in r["raw"] and b"\x99\x98" not in r["raw"], "address or payload kept"
+    assert r["block_acks"] == 0 and r["raw"][248:] == bytes(RECORD - 248), "nothing was decrypted here"
     print("ok   Record: counts, the first four unicast action frames, no address, no payload beyond category and action")
 
     c = ours.c

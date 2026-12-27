@@ -26,6 +26,7 @@ everything to Nintendo's original code.
 | `chip/main.c` | Registers the setting with the firmware | GPL-2.0-only |
 | `chip/pmf.c` | Decrypts the router's protected management frames | GPL-2.0-only |
 | `chip/rxlog.c` | Diagnostic build only: records those frames | GPL-2.0-only |
+| `chip/romdump.h` | ROM reader build only: what it is asked and answers | GPL-2.0-only |
 | `chip/wpa3.ld`, `chip/Makefile` | Build | GPL-2.0-only |
 | `tools/chip_patch.py` | Adds the code to a firmware copy | GPL-2.0-only |
 
@@ -66,7 +67,7 @@ have. On a console it
 
 | | Bytes |
 |---|---|
-| Our code and data | 14,804 (diagnostic build 15,564) |
+| Our code and data | 14,804 (diagnostic build 15,932, ROM reader 16,052) |
 | Limit we set | 16,384 |
 | Working memory while running | about 1,100, plus short-lived packet buffers |
 | Chip memory pool | 192,828 |
@@ -98,7 +99,19 @@ out.
 
 `make` also builds `wpa3-diag.elf`, for the driver's diagnostic build. It has the same hooks. It also records encrypted
 management messages as they arrive (`rxlog.c`), and counts how many were decrypted, had a wrong MIC, were repeats or
-were not handled. It keeps no addresses and no key. Tests: `chip/test/rxlog.py`, `chip/test/pmf.py`.
+were not handled. Of the block ack frames it decrypted (ADDBA request and response, DELBA), it keeps the first four
+and the last four: up to 9 bytes of content and the chip's timer. It keeps no addresses and no key. Tests:
+`chip/test/rxlog.py`, `chip/test/pmf.py`.
+
+## ROM reader build
+
+`make` also builds `wpa3-rom.elf`, the diagnostic build with one addition: a get of `switch_sec_cfg` with the argument
+`{magic, address, length}` returns that part of the chip's ROM. Address and length must be multiples of 4, the length
+4 to 1024, and all of it below `0xB0000`. It only reads. It exists to copy the ROM once, for study on your own PC, with
+the [probe](probe.md#chip-rom-copy). The copy is Cypress's code: never share or commit it. Test: `chip/test/rom.py`.
+
+The ROM is taken to be `0xA0000` bytes (640 KiB). `ios-on-switch-lmao` reads that size from the chip's bank registers
+(Medium). The driver stops there, because reading past the end may stop the chip.
 
 ## Building
 

@@ -11,7 +11,8 @@ BUILD   := build
 CHIP    := ../chip/build/wpa3
 # Bytes each chip build takes behind the firmware image: 3 of padding, then code and zeroed data.
 CHIP_CODE_SIZE      := 14807
-CHIP_DIAG_CODE_SIZE := 15567
+CHIP_DIAG_CODE_SIZE := 15935
+CHIP_ROM_CODE_SIZE  := 16055
 
 # -mgeneral-regs-only: our hooks must not touch floating point registers. -mstrict-align: chip memory needs it.
 FLAGS   := -march=armv8-a -mtune=cortex-a57 -mgeneral-regs-only -mstrict-align -mbranch-protection=none -mcmodel=small \
@@ -28,7 +29,7 @@ comma := ,
 OBJS  := $(addprefix $(BUILD)/,start.S.o rsn.c.o driver.c.o)
 
 DIAG_HOOKS := hook_link_report hook_set_mode_diag
-ELFS := $(BUILD)/subsdk0.elf $(BUILD)/subsdk0-diag.elf
+ELFS := $(BUILD)/subsdk0.elf $(BUILD)/subsdk0-diag.elf $(BUILD)/subsdk0-rom.elf
 all: $(ELFS)
 
 # start.S carries the chip code: the diagnostic build has its own copy, with the diagnostic chip code.
@@ -37,12 +38,19 @@ $(BUILD)/start-diag.S.o: start.S Makefile $(CHIP)-diag.bin
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -DCHIP_CODE_SIZE=$(CHIP_DIAG_CODE_SIZE) -DCHIP_BIN='"$(CHIP)-diag.bin"' -c $< -o $@
 
+$(BUILD)/start-rom.S.o: start.S Makefile $(CHIP)-rom.bin
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -DCHIP_CODE_SIZE=$(CHIP_ROM_CODE_SIZE) -DCHIP_BIN='"$(CHIP)-rom.bin"' -c $< -o $@
+
 # The start code, with the module header, goes first.
 LINKED = $(filter $(BUILD)/start%,$^) $(filter-out $(BUILD)/start%,$(filter %.o,$^))
 
 # The check stops the build if an absolute address would be stored, because nothing adjusts it at run time.
 $(BUILD)/subsdk0-diag.elf: $(BUILD)/diag.c.o
 $(BUILD)/subsdk0-diag.elf: HOOKS += $(DIAG_HOOKS)
+# The ROM reader has the same two hooks, with its own code behind them (rom.c).
+$(BUILD)/subsdk0-rom.elf: $(BUILD)/rom.c.o $(BUILD)/start-rom.S.o
+$(BUILD)/subsdk0-rom.elf: HOOKS += $(DIAG_HOOKS)
 $(BUILD)/subsdk0.elf: $(BUILD)/start.S.o
 $(BUILD)/subsdk0-diag.elf: $(BUILD)/start-diag.S.o
 $(ELFS): $(filter-out %/start.S.o,$(OBJS)) subsdk0.ld
@@ -52,6 +60,8 @@ $(ELFS): $(filter-out %/start.S.o,$(OBJS)) subsdk0.ld
 
 $(BUILD)/start.S.o: $(CHIP).bin
 $(BUILD)/driver.c.o: ../chip/a3/sec_wire.h
+$(BUILD)/diag.c.o: ../chip/rxlog.h
+$(BUILD)/rom.c.o: ../chip/romdump.h
 $(BUILD)/%.o: % Makefile $(wildcard *.h)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@

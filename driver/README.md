@@ -57,9 +57,9 @@ chip's A-MPDU counters (how many packets go in one transmission).
 - It answers command 120 of the `wlan` service, which has no code behind it in the original and always fails.
 - It only reads, only when asked, and only while connected to a router. If the chip doesn't answer the first request, it
   sends no more. The router's address is left out.
-- Page 7 of its 8 is the chip code's status (`struct switch_a3_sec_status`: flags and counters, no address and
+- Page 7 of its 19 is the chip code's status (`struct switch_a3_sec_status`: flags and counters, no address and
   no key) as the chip gives it, then the chip's `wpa_auth`.
-- The last page holds 9 numbers from the text of the chip's `dump ampdu`: `txampdu`, `txmpdu`, `rxampdu`, `rxmpdu`,
+- Page 8 holds 9 numbers from the text of the chip's `dump ampdu`: `txampdu`, `txmpdu`, `rxampdu`, `rxmpdu`,
   `txaddbareq`, `rxaddbaresp`, `rxaddbareq`, `txaddbaresp`, `noba`. A name must match as a whole word. None of the rest
   of the text is sent. `failed` has a bit for each number not found, all of them if the chip refused the request.
 - The names are Broadcom's, as `ios-on-switch-lmao` uses the first four. They are not in the chip image we have (its
@@ -71,6 +71,24 @@ chip's A-MPDU counters (how many packets go in one transmission).
 
 Tested with `driver/test/diagnostics.py`, which takes the status from the real chip code in the emulator, and
 `emulate.py` passes on it too. It [works on an OLED](../docs/findings/console_tests.md).
+
+### ROM reader build: a one-time copy of the chip's ROM
+
+The build also makes `subsdk0-rom.elf`, used the same way with `chip/build/wpa3-rom.elf`:
+
+```sh
+py -3 tools/wlan_patch.py main driver/build/subsdk0-rom.elf ../wlan_rom_output
+```
+
+- Command 120 then answers with the chip's ROM instead of the link report: a magic number, the offset and 36 bytes.
+  The driver asks the chip for 1008 bytes at a time, goes on by one page per call and starts again after the last one.
+- It takes no input (the original command has none), so it starts at 0 when a mode is opened.
+- If the chip does not answer a part, the reply says so with that offset, and the next call tries it again.
+- It stops at `0xA0000`, the ROM size `ios-on-switch-lmao` reads from the chip (Medium).
+- The [probe](../docs/components/probe.md#chip-rom-copy) writes the copy to the SD card. It is Cypress's code: never
+  share or commit it. Go back to the normal or diagnostic build afterwards.
+
+Tested with `driver/test/rom.py` and `emulate.py`. Not yet run on a console.
 
 ### Option: 80 MHz
 

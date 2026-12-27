@@ -2,8 +2,10 @@
 /* Copyright (C) 2026 swchrrnote */
 /* Only in build/wpa3-diag.elf. With PMF the firmware's management receive function (0x19a58c) drops every protected
  * frame except authentication. This records which ones arrive, and whether the hardware already decrypted them.
- * pmf.c calls it before it decrypts anything, so only what arrived is recorded. It changes nothing itself. */
+ * pmf.c calls it before it decrypts anything, so only what arrived is recorded, and again after it decrypted a frame.
+ * It changes nothing itself. */
 #include "rxlog.h"
+#include "a3/clock.h"
 
 static struct rxlog_record record;
 static void *chip;
@@ -75,6 +77,31 @@ void rxlog_note(void *wlc, void *unused, const uint8_t *status, const void *pack
         s->bytes[i] = data[body + i];
         s->captured++;
     }
+}
+
+void rxlog_decrypted(void *wlc, const void *packet)
+{
+    const uint8_t *data = *(const uint8_t *const *)((const uint8_t *)packet + 8);
+    const unsigned length = *(const uint16_t *)((const uint8_t *)packet + 12);
+    enum { PLCP = 6, HEADER = 24, FCS = 4 };
+    const uint16_t fc = read16(data + PLCP);
+    const unsigned at = PLCP + HEADER + (fc & 0x8000 ? 4u : 0); /* pmf.c keeps the HT control field or removes it */
+    /* Action frames of the block ack category, and its three actions, only. */
+    if ((fc & 0xf0) != 0xd0 || length < at + 2 + FCS || data[at] != 3 || data[at + 1] > 2)
+        return;
+    struct rxlog_ba *entry = &record.last[record.block_acks % RXLOG_BA];
+    const unsigned n = length - at - FCS;
+    uint64_t tsf;
+    entry->time = switch_a3_clock_read(wlc, &tsf) == 0 ? (uint32_t)tsf : 0;
+    entry->length = (uint8_t)(n < RXLOG_BA_BODY ? n : RXLOG_BA_BODY);
+    for (unsigned i = 0; i < RXLOG_BA_BODY; i++)
+        entry->body[i] = 0;
+    for (unsigned i = 0; i < entry->length; i++)
+        entry->body[i] = data[at + i];
+    if (record.block_acks < RXLOG_BA) /* byte by byte: there is no memcpy here */
+        for (unsigned i = 0; i < sizeof *entry; i++)
+            ((volatile uint8_t *)&record.first[record.block_acks])[i] = ((const uint8_t *)entry)[i];
+    record.block_acks++;
 }
 
 void rxlog_result(enum rxlog_result result)

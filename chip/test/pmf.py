@@ -198,6 +198,37 @@ RSN_WPA3 = bytes.fromhex("301a0100000fac040100000fac040100000fac08cc000000000fac
 RSN_WPA2 = bytes.fromhex("30140100000fac040100000fac040100000fac020c00")
 
 
+def block_ack_record(firmware, elf):
+    """The record's block ack frames: the first four and the last four, 9 bytes at most, nothing else."""
+    d = Session(firmware, elf)
+    tk, pn = d.state["key"], [0]
+    secret = bytes(range(0x61, 0x6B))  # content that must never be kept
+
+    def send(body, **options):
+        pn[0] += 1
+        d.c.now = 5000 + 100 * pn[0]
+        assert d.hook(frame(body, pn[0], tk, **options), status4=options.get("htc") and 0 or 2) is not None
+        return d.c.now
+
+    for body, more in ((b"\x08\x00" + secret, {}), (b"\x05\x00" + secret, {}), (b"\x03\x03" + secret, {}),
+                       (b"\x07\x00", {"fc": 0x00C0}), (b"\x03\x00" + secret, {"fc": 0x00A0})):
+        send(body, **more)
+    r = d.record()
+    assert r["block_acks"] == 0 and r["raw"][248:] == bytes(len(r["raw"]) - 248), "kept a frame that is no block ack"
+    response = bytes([3, 1, 9, 37, 0, 0x02, 0x10, 0, 0])
+    delba = bytes([3, 2, 0x00, 0x08, 39, 0])
+    wanted = [(send(ADDBA + secret), ADDBA), (send(response + secret), response), (send(delba), delba),
+              (send(ADDBA[:2]), ADDBA[:2])]
+    for i, more in enumerate(({"htc": b"\x55" * 4}, {}, {}, {}, {})):  # five more, the first with an HT control field
+        body = bytes([3, 0, 20 + i]) + ADDBA[3:]
+        wanted.append((send(body, **more), body))
+    r = d.record()
+    assert r["block_acks"] == 9 and r["first"] == wanted[:4], (r["block_acks"], r["first"])
+    assert [r["last"][n % 4] for n in range(5, 9)] == wanted[5:], r["last"]
+    assert secret[:3] not in r["raw"][248:] and tk not in r["raw"]
+    print("ok   Record: block ack frames, first and last four, 9 bytes at most, nothing of other frames")
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -370,8 +401,11 @@ def main():
         after = results()
         assert [b - a for a, b in zip(base[1], after[1])] == [1, 1, 1, 1] and after[0] - base[0] == 4, (base, after)
         raw = d.record()["raw"]
-        assert tk not in raw and ADDBA[2:6] not in raw, "key or content in the record"
+        assert tk not in raw, "key in the record"
+        r = d.record()
+        assert r["block_acks"] == 1 and r["first"][0][1] == r["last"][0][1] == ADDBA and r["last"][1] == (0, b""), r
         print("ok   Record: decrypted, MIC failed, replayed and not handled add up to the total; no key in it")
+        block_ack_record(firmware, sys.argv[2])
     print(f"our hook uses at most {ours.deepest} bytes of stack")
 
 

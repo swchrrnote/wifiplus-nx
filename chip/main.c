@@ -7,6 +7,9 @@
 #ifdef NXWLAN_RXLOG
 #include "rxlog.h"
 #endif
+#ifdef NXWLAN_ROMDUMP
+#include "romdump.h"
+#endif
 
 struct iovar {
     const char *name;
@@ -30,6 +33,34 @@ static uint8_t context;
 static void *wlc_of_module;
 #endif
 
+#ifdef NXWLAN_ROMDUMP
+/* 1 if the argument asks for ROM, which then goes to the request. */
+static int rom_request(const void *input, uint32_t input_length, struct romdump_request *request)
+{
+    if (!input || input_length < sizeof *request)
+        return 0;
+    for (size_t i = 0; i < sizeof *request; i++) /* the argument need not be aligned */
+        ((uint8_t *)request)[i] = ((const uint8_t *)input)[i];
+    return request->magic == ROMDUMP_MAGIC;
+}
+
+static int32_t rom_read(const struct romdump_request *request, void *output, uint32_t output_length)
+{
+    const uint32_t address = request->address, length = request->length;
+    if ((address | length) & 3 || length < ROMDUMP_MIN || length > ROMDUMP_MAX || address > ROMDUMP_LIMIT - length)
+        return -2; /* bad argument */
+    if (!output || output_length < length)
+        return -14; /* buffer too short */
+    uint8_t *to = output;
+    for (uint32_t at = 0; at < length; at += 4) {
+        const uint32_t word = *(const volatile uint32_t *)(uintptr_t)(address + at);
+        for (unsigned i = 0; i < 4; i++)
+            to[at + i] = (uint8_t)(word >> 8 * i);
+    }
+    return 0;
+}
+#endif
+
 /* The firmware calls this with action = 2 * id, plus 1 to set. */
 static int32_t doiovar(void *ctx, const struct iovar *record, uint32_t action, const char *name, const void *input,
                        uint32_t input_length, void *output, uint32_t output_length, uint32_t scalar_size, void *iface)
@@ -37,6 +68,12 @@ static int32_t doiovar(void *ctx, const struct iovar *record, uint32_t action, c
     (void)record, (void)name, (void)input, (void)input_length, (void)scalar_size, (void)iface;
     if (ctx != &context)
         return -2;
+#ifdef NXWLAN_ROMDUMP
+    /* The argument is copied first: it can lie in the same buffer as the answer. */
+    struct romdump_request request;
+    if (action == 0 && rom_request(input, input_length, &request))
+        return rom_read(&request, output, output_length);
+#endif
 #ifdef NXWLAN_RXLOG
     /* A request with room for more than the status also gets the record, right after it. */
     if (action == 0) {

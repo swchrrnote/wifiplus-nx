@@ -12,6 +12,9 @@ The output contains Nintendo's and Cypress's code: never share or commit it.
 With build/subsdk0-diag.elf instead (and chip/build/wpa3-diag.elf, the default then), the probe app can also read the
 real channel width and link rate.
 
+With build/subsdk0-rom.elf (and chip/build/wpa3-rom.elf, the default then), the probe app can instead copy the Wi-Fi
+chip's ROM to the SD card, once, for study on the PC. The copy holds Cypress's code: never share or commit it.
+
 --80mhz lets an OLED use 5 GHz channels up to 80 MHz wide, as its driver was meant to. Without it the link stays at 20 MHz.
 See docs/findings/speed.md.
 
@@ -341,9 +344,10 @@ def main():
     if len(args) not in (3, 4) or any(a.startswith("--") for a in args):
         sys.exit(__doc__)
     folder = args[2]
-    chip = args[3] if len(args) == 4 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
-                                                               "chip", "build",
-                                                        "wpa3-diag.elf" if args[1].endswith("-diag.elf") else "wpa3.elf")
+    default = "wpa3-diag.elf" if args[1].endswith("-diag.elf") else \
+              "wpa3-rom.elf" if args[1].endswith("-rom.elf") else "wpa3.elf"
+    chip = args[3] if len(args) == 4 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "chip",
+                                                       "build", default)
     try:
         for name in ("main", "subsdk0"):
             if os.path.lexists(os.path.join(folder, name)):

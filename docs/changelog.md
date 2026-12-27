@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+- **probe 0.9.0** and a separate [ROM reader build](components/probe.md#chip-rom-copy) copy the Wi-Fi chip's ROM for study on one's
+  own PC. The diagnostic build also records what the router's requests to start and stop packing say. Not run on a console yet.
 - **Fix for slow WPA3**: the chip code [decrypts the router's encrypted management messages](components/wpa3_chip.md#protected-management-frames)
   instead of letting the firmware drop them. **probe 0.8.1** shows how many. On a console it decrypts all of them, but
   [WPA3 is still slow](findings/speed.md): the console's own answers are the next suspect.

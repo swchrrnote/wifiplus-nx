@@ -17,9 +17,9 @@ SITE, AFTER, DATA_SIZE = 0xE5C1C, 0xE5C28, 0x2C
 SETTINGS = {"chanspec": 0xE06A, "vhtmode": 1, "nmode": 1, "ampdu_ba_wsize": 64, "ampdu_mpdu": 0xFFFFFFFF, "amsdu": 1}
 STATION = bytes(range(1, 181))
 ADDRESS = bytes.fromhex("06aabbccddee")
-PAGES, WPA_AUTH = 15, 0x80
-RECORD_SIZE, RXLOG_PAGE = 248, 8  # struct rxlog_record (chip/rxlog.h), and its first page
-RECORD = struct.pack("<IHH", 0x314C5852, 2, RECORD_SIZE) + bytes(i % 251 for i in range(RECORD_SIZE - 8))
+PAGES, WPA_AUTH = 19, 0x80
+RECORD_SIZE, RXLOG_PAGE = 380, 8  # struct rxlog_record (chip/rxlog.h), and its first page
+RECORD = struct.pack("<IHH", 0x314C5852, 3, RECORD_SIZE) + bytes(i % 251 for i in range(RECORD_SIZE - 8))
 COUNTERS = ("txampdu", "txmpdu", "rxampdu", "rxmpdu", "txaddbareq", "rxaddbaresp", "rxaddbareq", "txaddbaresp", "noba")
 # Text as Broadcom's "dump ampdu" gives it, with names that only contain the ones we look for.
 DUMP = (b"AMPDU Tx counters:\ntxampdu 120 txmpdu 1500 txmpduperampdu 13 noba 7 (06:aa:bb:cc:dd:ee)\n"
@@ -172,7 +172,7 @@ def chip_status(main_path, chip_elf):
     assert chip.eapol(way.m3()) == 1 and way.on_ack(chip.sent.pop()[1])
     secured = chip.iovar(0, bytes(32))[1]
     record = chip.iovar(0, bytes(32 + RECORD_SIZE))[1]
-    assert record[:32] == secured and struct.unpack_from("<IHH", record, 32) == (0x314C5852, 2, RECORD_SIZE)
+    assert record[:32] == secured and struct.unpack_from("<IHH", record, 32) == (0x314C5852, 3, RECORD_SIZE)
     assert chip.configure(op=0) == 0
     return secured, chip.iovar(0, bytes(32))[1]
 
@@ -189,7 +189,7 @@ def test(files, stock, chip=()):
             assert counts == COUNTS, counts
             assert security == c.status + struct.pack("<I", WPA_AUTH), security.hex()
             assert values == (*SETTINGS.values(), 7, 1733, 2), values
-            assert c.rxlog == RECORD.ljust(7 * 36, b"\0"), "the record, not passed on as it is"
+            assert c.rxlog == RECORD.ljust(11 * 36, b"\0"), "the record, not passed on as it is"
             assert station == STATION[:16] + bytes(6) + STATION[22:], "rates, without the router's address"
         assert not c.w.iovars, "a request that changes something"
 
@@ -217,11 +217,11 @@ def test(files, stock, chip=()):
                                     ("wpa_auth", 2, c.status + bytes(4))):
             c.fail = {name: -23}
             assert report(c, no_security=missing, no_rxlog=missing & 1)[2] == want, "leftovers after a failed request"
-            assert c.rxlog == (bytes(252) if missing == 1 else RECORD.ljust(252, b"\0"))
+            assert c.rxlog == (bytes(396) if missing == 1 else RECORD.ljust(396, b"\0"))
         c.fail = {}
         c.record = b""  # the normal chip code: a status only
         report(c, no_rxlog=1)
-        assert c.rxlog == bytes(252)
+        assert c.rxlog == bytes(396)
         c.record = RECORD
         for c.status, c.wpa_auth in [(x, 0x80) for x in chip] + [(sec_status(keyed=0), 0xC0)]:
             assert report(c)[2] == c.status + struct.pack("<I", c.wpa_auth), "not passed on as it is"

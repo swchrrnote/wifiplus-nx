@@ -23,13 +23,14 @@ The report is saved once before the scan and again after it, so a failed scan do
 |---|---|
 | X | Take a new report, in a new file |
 | Y, then A | Deep probe |
+| R, then A | Copy the chip ROM (ROM reader build only) |
 | - | Copy modules |
 | + | Exit |
 
 ## Width and rates
 
 Only with the diagnostic `wlan` build (`driver/diag.c`, `build/subsdk0-diag.elf`), on HOS 20.3.0, while connected to
-a router. That build answers `wlan` command 120 with 8 pages (the app still reads the 6 and 7 of older builds). Stock
+a router. That build answers `wlan` command 120 with 19 pages (the app still reads the 6, 7, 8 and 15 of older builds). Stock
 `wlan` fails the command, and the report then says these values need the diagnostic build.
 
 | Value | Source |
@@ -71,6 +72,26 @@ rate. The report lists the chip's counters and packets per A-MPDU for sending an
 started. The LINK reply has `txampdu`, `txmpdu`, `rxampdu` and `rxmpdu`, and [speedtest](speedtest.md) uses the
 difference during each test. A value the chip doesn't give is `unknown`. See the
 [diagnostic build](../../driver/README.md) for where they come from and what is untested.
+
+The report also decodes the block ack frames the router sent and the chip code decrypted: ADDBA request, ADDBA response
+with its status, and DELBA with sender, TID and reason, each with the time since the first one. The time is the low half
+of the chip's timer, so it wraps after about 71 minutes.
+
+## Chip ROM copy
+
+Only with the ROM reader `wlan` build (`build/subsdk0-rom.elf`, see [the driver](../../driver/README.md)), from 0.9.0.
+That build gives no link values. Connect to Wi-Fi, start the app, and when it says so press R, then A. B cancels.
+
+- The copy goes to `/switch/nxwlan-probe/chip-rom-<time>.bin`, written in 16 KiB steps and flushed each time, so a
+  crash keeps what was read. An existing file is never overwritten.
+- `chip-rom-<time>.txt` records the bytes read, their SHA-256 and whether a second read gave the same. B skips the
+  second read.
+- The driver hands out 36 bytes per call, 18,205 calls in all. How long that takes is untested (a guess: under a
+  minute per read).
+- If the chip does not give a part, the app stops after five tries. Turn airplane mode on and off to start from 0.
+- The file is Cypress's code, for your own study: never share or commit it.
+
+Tested off the console only.
 
 ## Deep probe
 
@@ -115,5 +136,6 @@ files, for study on the PC. Nothing is written to system storage. The files are 
 | `main.c` | Screen, buttons, start and exit |
 | `report.c` | Reports and deep probe |
 | `wifi.c` | Decodes the pages of command 120. No libnx, so it can run off the console |
+| `rompage.c`, `romdump.c` | ROM copy: puts the pages in order (no libnx), and writes the file |
 | `net.c` | Speed-test responder |
 | `dump.c` | Module copy |

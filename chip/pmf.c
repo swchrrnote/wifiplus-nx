@@ -236,6 +236,8 @@ void pmf_receive(void *wlc, void *osh, const uint8_t *status, struct packet *pac
     if (result != IGNORED)
         rxlog_result(result == DECRYPTED ? RXLOG_DECRYPTED : result == BAD_MIC ? RXLOG_BAD_MIC :
                      result == REPLAYED ? RXLOG_REPLAYED : RXLOG_NOT_HANDLED);
+    if (result == DECRYPTED)
+        rxlog_decrypted(wlc, packet);
 #else
     receive(wlc, status, packet);
 #endif
