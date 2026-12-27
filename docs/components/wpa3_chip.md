@@ -59,7 +59,8 @@ key exchange that follows is not answered. The driver sends a new setting before
 
 **State:** passes the emulator test (`chip/test/pmf.py`), including the example in the 802.11 standard (M.9.2). Reviewed
 separately. The handling of deauthentication and disassociation after decryption is in the ROM, which the emulator doesn't
-have. Not yet run on a console.
+have. On a console it
+[decrypted all 1,296 messages](../findings/console_tests.md), but WPA3 did not get faster.
 
 ## Size
 

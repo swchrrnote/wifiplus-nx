@@ -3,7 +3,8 @@
 ## 2026-12-27
 
 - **Fix for slow WPA3**: the chip code [decrypts the router's encrypted management messages](components/wpa3_chip.md#protected-management-frames)
-  instead of letting the firmware drop them. **probe 0.8.1** shows how many. Not run on a console yet.
+  instead of letting the firmware drop them. **probe 0.8.1** shows how many. On a console it decrypts all of them, but
+  [WPA3 is still slow](findings/speed.md): the console's own answers are the next suspect.
 - **Found why WPA3 is slow**: the firmware [drops the router's encrypted requests](findings/speed.md) to pack packets together.
 - **probe 0.8.0** and the diagnostic build count the encrypted messages that the firmware drops on WPA3, the
   [likely cause](findings/speed.md) of its low speed. Not run on a console yet.

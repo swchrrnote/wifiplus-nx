@@ -2,6 +2,29 @@
 
 What our builds did on a real console. OLED, HOS 20.3.0, Atmosphere 1.12.3, emuMMC.
 
+## 2026-12-27: decrypted messages on WPA3
+
+The build with [`chip/pmf.c`](../components/wpa3_chip.md#protected-management-frames), 80 MHz, WPA3 only, medians of 3 rounds.
+
+| After the speed test | Result |
+|---|---|
+| Encrypted management messages | 1,296 |
+| Decrypted by our chip code | **1,296** |
+| Wrong signature, repeated, or not handled | 0, 0, 0 |
+| Dropped by the firmware | 0 |
+
+| Speed in Mbit/s | Before | With decryption |
+|---|---|---|
+| Download, 1 / 4 connections | 33 / 36 | 38 / 41 |
+| Upload, 1 / 4 connections | 35 / 37 | 36 / 35 |
+| Upload, UDP | 50 | 50 |
+
+- **Decryption works on real hardware.** (High)
+- **WPA3 is still slow.** The small differences are within what rounds vary by.
+- The first four messages alternate between 59 and 56 bytes. 56 is the size of a request to **stop** packing. Before, the
+  first four were all requests to start. So the router now gets a reaction, but packing doesn't last. (Medium: only sizes were
+  recorded, not the content)
+
 ## 2026-12-27: dropped messages on WPA3
 
 Build with the chip's receive counter, WPA3 only, 80 MHz, channel 100.

@@ -65,8 +65,12 @@ of address header, 8 for the encryption header, 9 of content, 8 for the signatur
 it and never gets an answer.
 
 **The fix** ([`chip/pmf.c`](../components/wpa3_chip.md#protected-management-frames)) decrypts these messages in our chip code,
-checks their signature and counter, and hands them on. It works in the emulator and has not run on a console yet. Whether our
-own answers go out encrypted is still open; the router would ignore them otherwise.
+checks their signature and counter, and hands them on. On a console it decrypted
+[all 1,296 messages](console_tests.md), but **WPA3 is still as slow**.
+
+**What is left:** most likely our own answers go out unencrypted, and the router ignores them. It keeps asking, and seems to
+call packing off each time. (Medium) The chip sends them from its built-in ROM, which is not in the firmware file, so the next
+step is to read that ROM on a console.
 
 ## What limits WPA2 now
 
