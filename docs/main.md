@@ -38,6 +38,7 @@ is known.
 - [Building](building.md)
 - [Changelog](changelog.md)
 - [Credits](credits.md)
+- [80 MHz fix as an optional patch for Horizon-OC](guides/horizon_oc_80mhz.md)
 
 ## Rules for these pages
 

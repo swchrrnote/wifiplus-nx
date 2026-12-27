@@ -2,6 +2,7 @@
 
 ## 2026-12-27
 
+- [Guide for Horizon-OC](guides/horizon_oc_80mhz.md): how to use the 80 MHz fix on its own.
 - **probe 0.7.0** and the diagnostic build show how many packets the chip packs into one transmission. **speedtest** runs 3
   rounds and reports the median. Not run on a console yet.
 - **Found why an OLED is stuck at 20 MHz**: Nintendo's driver never reads the option that names the model. See
