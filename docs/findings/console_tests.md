@@ -19,7 +19,16 @@ The build with `--channels-149`, on a console with factory code `U1`.
   download can carry at most about 15 Mbit/s at 36 ms. On the home network, one connection with that buffer
   [reached 37-47 Mbit/s](measurements.md), and larger buffers more than doubled it. So this says nothing about the channel
   width. (Medium: the browser's buffer size wasn't checked)
-- Still open: 153-165, sleep and WPA3 on these channels, and the real transmit power.
+- Still open: 153-165, sleep on these channels, and the real transmit power.
+
+**WPA3 only on the same hotspot, channel 149:** connects, at the second try.
+
+- **H2E works.** The phone announces this newer WPA3 login, which our driver then uses. A PC next to it saw the
+  announcement: WPA3 only, element 244 with value `0x20`. (High for the announcement and the connection, Medium that H2E was
+  used: the chip's own report was not read)
+- **The first try failed with 2110-2100.** `nifm` gives that code if a join is refused before association with a status it has
+  no name for. A failed WPA3 login gives 2110-2101, and a wrong password 2110-2201, so the phone most likely refused the
+  step after the login. The status itself isn't shown. Entering the password again worked. (Medium)
 
 ## 2026-12-27: WPA3 build, first run
 
@@ -44,6 +53,7 @@ The build with `--channels-149`, on a console with factory code `U1`.
 
 Still open:
 
+- What made the phone refuse the first WPA3 try, if it happens again.
 - The original driver on the same WPA3-only network. It should fail, which would complete the proof.
 - Local play, sleep for longer than a minute, and other routers.
 - The build with the diagnostic.

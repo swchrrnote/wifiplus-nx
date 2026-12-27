@@ -86,7 +86,7 @@ In the [driver tests](../../driver/README.md#tested), with `main` patched both w
 
 ## Not tested
 
-- Channels 153-165, WPA3 and sleep on these channels, and speed.
+- Channels 153-165, sleep on these channels, and speed.
 - What the chip's ROM does with these channels (country rules, radar and passive flags).
 - Real transmit power.
 - Local play after a refused start.
