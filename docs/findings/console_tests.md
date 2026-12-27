@@ -11,10 +11,14 @@ The build with `--channels-149`, on a console with factory code `U1`.
 | Home network on channel 100, WPA2 | Works as before |
 | Allowed channels | 37: the earlier 32 plus 149, 153, 157, 161 and 165 |
 | Phone hotspot on channel 149, WPA2 | **Shown in the list, and connects.** The probe confirms channel 149 |
-| Web page and speed test over the hotspot | Works, 38.8 Mbit/s. That includes the phone's mobile connection, so it says little about the Wi-Fi |
+| Speed tests in the Switch's browser, over the hotspot | 38.8 Mbit/s (librespeed.org) and 40 (fast.com), 36 ms idle latency. A PC on the same hotspot got 250 (fast.com) |
 
 - **The country profile was the only thing hiding these channels.** The same hotspot was invisible before. (High)
 - The build ID list shows two modules in `wlan`: Nintendo's and ours.
+- **The phone wasn't the limit, the Switch was.** Its browser also adds its own: with the default 64 KiB receive buffer, one
+  download can carry at most about 15 Mbit/s at 36 ms. On the home network, one connection with that buffer
+  [reached 37-47 Mbit/s](measurements.md), and larger buffers more than doubled it. So this says nothing about the channel
+  width. (Medium: the browser's buffer size wasn't checked)
 - Still open: 153-165, sleep and WPA3 on these channels, and the real transmit power.
 
 ## 2026-12-27: WPA3 build, first run
