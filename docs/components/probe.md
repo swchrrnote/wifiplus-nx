@@ -2,7 +2,7 @@
 
 A homebrew app that records what Horizon reports about its Wi-Fi, and answers the [PC speed tool](speedtest.md).
 
-**State:** 0.2.0 works on an OLED with HOS 20.3.0.
+**State:** 0.2.0 works on an OLED with HOS 20.3.0. The copy button added in 0.3.0 works too.
 
 ## What it does
 
@@ -20,6 +20,7 @@ The report is saved once before the scan and again after it, so a failed scan do
 |---|---|
 | X | Take a new report, in a new file |
 | Y, then A | Deep probe |
+| - | Copy modules |
 | + | Exit |
 
 ## Deep probe
@@ -28,7 +29,13 @@ The deep probe opens Nintendo's `wlan` module directly (15.0.0+) and calls only 
 20.3.0. The normal report uses two of these calls, for channel and signal. Their formats are undocumented, so it could drop Wi-Fi or stop at an error screen. Each step is written to `deep-steps-<time>.txt` before the call, so a crash
 shows its cause.
 
-`GetCommunicationSetting` is skipped on purpose: its reply might hold an encryption key.
+## Copy modules
+
+Saves Nintendo's `wlan` and `nifm` modules from system storage to `/switch/nxwlan-probe/modules/` as encrypted `.nca`
+files, for study on the PC. Nothing is written to system storage. The files are Nintendo's: never commit or share them.
+
+`GetCommunicationSetting` is not called yet. [Reading the module](../findings/wlan_module.md) showed that it returns only
+the radio profile, not a key.
 
 ## Undocumented replies
 
@@ -60,3 +67,4 @@ shows its cause.
 | `main.c` | Screen, buttons, start and exit |
 | `report.c` | Reports and deep probe |
 | `net.c` | Speed-test responder |
+| `dump.c` | Module copy |

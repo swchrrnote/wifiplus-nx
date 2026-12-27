@@ -27,6 +27,7 @@ Names and command numbers come from Switchbrew. Most reply formats are undocumen
 | `nifm` 36, `GetCurrentAccessPoint` | Details of the current router. On 20.3.0: type-0x1A buffer, 0x34 bytes |
 | `nifm` 35, `GetScanData` | Scan results: the same 0x34-byte entries, returns the count |
 | `wlan` 94, `GetAllowedChannels` | The same list from the driver |
+| `wlan` 31, `GetCommunicationSetting` | The radio profile in use, three bytes |
 | `wlan` 105, `GetConnectionStatus` | Current channel, at offset 6 of a 0x34-byte reply on 20.3.0 |
 | `wlan` 106, `GetRssiAndSignalLevel` | Signal in dBm, then bars |
 | `wlan` 202, `GetTxPower` (17.0.0+) | Could help prove a power cap |

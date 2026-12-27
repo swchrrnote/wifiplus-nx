@@ -124,7 +124,7 @@ int main(void) {
     report_scan();
     save(s_report);
     if (sock && R_FAILED(net_start())) ui_log("Could not start the speed-test thread");
-    ui_log("\nX: repeat report    Y: deep probe    +: exit");
+    ui_log("\nX: repeat report    Y: deep probe    -: copy modules    +: exit");
 
     bool armed = false;
     u64 next_ip = 0;
@@ -132,7 +132,7 @@ int main(void) {
         padUpdate(&pad);
         u64 down = padGetButtonsDown(&pad);
         if (down & HidNpadButton_Plus) break;
-        if (g_testing && (down & (HidNpadButton_X | HidNpadButton_Y | HidNpadButton_A))) {
+        if (g_testing && (down & (HidNpadButton_X | HidNpadButton_Y | HidNpadButton_A | HidNpadButton_Minus))) {
             ui_log("Wait for the PC speed test to finish.");
             down = 0;
         }
@@ -142,6 +142,7 @@ int main(void) {
             report_scan();
             save(s_report);
         }
+        if (down & HidNpadButton_Minus) dump_modules(OUT_DIR "/modules");
         if (armed && (down & HidNpadButton_A)) {
             armed = false;
             report_deep(s_deep);

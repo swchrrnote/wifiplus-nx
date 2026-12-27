@@ -15,4 +15,5 @@ deep-steps-*.txt
 # Never commit keys or Nintendo's files
 *.keys
 *.nca
+fromswitch/
 *.bin

@@ -2,7 +2,7 @@
 #include <switch.h>
 #include <stdbool.h>
 
-#define PROBE_VERSION "0.2.0"
+#define PROBE_VERSION "0.3.0"
 #define CTRL_PORT 52420 // TCP control + UDP discovery
 #define DATA_PORT 52421 // TCP and UDP test traffic
 
@@ -21,6 +21,9 @@ void report_deep(const char *path);    // talks to the wlan module directly; log
 bool report_save(const char *path);
 char *report_copy(size_t *len);        // malloc'd snapshot of the text
 void report_link_line(char *out, size_t size); // one JSON object describing the current link
+
+// dump.c
+void dump_modules(const char *dir); // copies the encrypted wlan and nifm modules to the SD card
 
 // net.c
 Result net_start(void);

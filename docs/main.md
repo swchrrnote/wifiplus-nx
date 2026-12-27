@@ -18,6 +18,7 @@ is known.
 | [channels](findings/channels.md) | Which channels can the hardware use, and at what power? |
 | [measurements](findings/measurements.md) | What did real runs show? |
 | [firmware](findings/firmware.md) | What runs on the Wi-Fi chip? |
+| [wlan_module](findings/wlan_module.md) | How does Nintendo's driver set width and security? |
 | [horizon_services](findings/horizon_services.md) | How does Horizon talk to Wi-Fi? |
 | [emummc_loading](findings/emummc_loading.md) | How can a change load on emuMMC only? |
 
