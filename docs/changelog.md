@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+- [WPA3 on HOS 23.6.0 and as an IPS file](findings/wpa3_port.md): both look possible. All hooks found, nothing built.
 - **ips_patch** also makes a file for HOS 23.6.0, with the channels only. Not run on a console yet.
 - [`wlan` of HOS 23.6.0](findings/wlan_23.6.0.md) compared with 20.3.0: the chip firmware is identical, and an OLED gets 80 MHz
   without a patch.

@@ -7,7 +7,7 @@
 
 "main" is the file from your own console's wlan ExeFS, of HOS 20.3.0 or 23.6.0 (which has 80 MHz already). It is only read, to check that every byte to be
 replaced is the expected one: Atmosphere itself does not check that. The IPS file holds only our changes, nothing of
-Nintendo's, and needs no subsdk0. WPA3 can't be done this way.
+Nintendo's, and needs no subsdk0. It does not contain WPA3.
 
 exefs_patches also applies to sysMMC when that is started with Atmosphere. See docs/components/ips_patch.md.
 """

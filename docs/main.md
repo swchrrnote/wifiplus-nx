@@ -31,6 +31,7 @@ is known.
 | [wpa3](findings/wpa3.md) | What is missing for WPA3, and what is the route? |
 | [wpa3_and_sleep](findings/wpa3_and_sleep.md) | How can WPA3 be added without breaking sleep? |
 | [horizon_services](findings/horizon_services.md) | How does Horizon talk to Wi-Fi? |
+| [wpa3_port](findings/wpa3_port.md) | Can WPA3 work on other versions, and as an IPS file? |
 | [wlan_23.6.0](findings/wlan_23.6.0.md) | What changed in `wlan` of HOS 23.6.0? |
 | [emummc_loading](findings/emummc_loading.md) | How can a change load on emuMMC only? |
 
