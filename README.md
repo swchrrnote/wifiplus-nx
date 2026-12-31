@@ -47,7 +47,7 @@ The patching happens on your PC, with files from your own console. This reposito
 | `driver/` | Our module `subsdk0`, and its emulator tests | [Page](driver/README.md) |
 | `loader/` | Our change to Atmosphere's loader | [Page](loader/README.md) |
 | `probe/` | Measuring app for the console | [Page](docs/components/probe.md) |
-| `tools/` | Python tools for the PC | [Patch tool](driver/README.md#patch), [channels](docs/components/channel_patch.md), [speed test](docs/components/speedtest.md) |
+| `tools/` | Python tools for the PC | [Patch tool](driver/README.md#patch), [channels](docs/components/channel_patch.md), [IPS file](docs/components/ips_patch.md), [speed test](docs/components/speedtest.md) |
 | `docs/` | One page per part, and what we found out | [Overview](docs/main.md) |
 
 `results/` is created by the first measurement. It is private: it may contain router addresses.

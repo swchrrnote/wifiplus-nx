@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-31
+
+- **ips_patch**: the 80 MHz fix and channels 149-165 as [one IPS file](components/ips_patch.md), without `subsdk0`. Not run on a
+  console yet.
+
 ## 2026-12-27
 
 - **Found the second half of slow WPA3**: Nintendo's firmware leaves out the step that encrypts the console's own answers,

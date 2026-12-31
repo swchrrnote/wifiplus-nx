@@ -15,6 +15,7 @@ is known.
 | [WPA3 driver module](../driver/README.md) | Connects Horizon to the WPA3 chip code, and the tool that patches `wlan` | [Works on an OLED](findings/console_tests.md); local play untested |
 | [Loader](../loader/README.md) | Loads our `wlan` files on emuMMC only | [Works on an OLED](findings/console_tests.md) |
 | [channel_patch](components/channel_patch.md) | Optional: channels 149-165 on `U1` consoles, off by default | [Works on an OLED](findings/console_tests.md) |
+| [ips_patch](components/ips_patch.md) | 80 MHz and channels 149-165 as one IPS file | Passes the emulator tests, not run on a console |
 | [clm_dump](components/clm_dump.md) | Lists the channel profiles in the Wi-Fi firmware | Works on the known image |
 
 ## Findings
