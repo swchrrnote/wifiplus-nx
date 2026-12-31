@@ -10,12 +10,12 @@ It is patched twice, without and with --channels-149. Requests to the chip, memo
 allocation and a few supplicant functions are replaced by simple versions (see wlan.py). Where it matters, the same
 steps also run on the unpatched module and must give the same result.
 """
-import contextlib, hashlib, io, os, random, struct, sys, tempfile
+import contextlib, copy, hashlib, io, os, random, struct, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parents[2] / "tools")]
-import channel_patch, channels, chip_patch, wlan_patch
+import channel_patch, channels, chip_patch, places, wlan_patch
 from unicorn import UcError
 from wlan import BASE, CHIP_RAM, CHIP_RAM_BASE, MAIN_SIZE, STACK, X, Wlan, sec_status, signed
 
@@ -145,6 +145,36 @@ class Tests:
         self.deepest = {}
 
     # ---- set-up
+    def at(self, address):
+        """A place in main, given as the one of 20.3.0."""
+        v = places.VERSIONS[self.original[0x40:0x54].hex()]
+        return address if v.places is None else v.places[address]
+
+    def original_at(self, address):
+        return wlan_patch.read_nso(self.original)[1][0][1][address:address + 4]
+
+    def changed(self, address, data, old=None):
+        """The module that holds this address, with other bytes there: {its name in this object: the NSO file}."""
+        name, base = ("subsdk0", MAIN_SIZE) if address >= MAIN_SIZE else ("patched", 0)
+        return {name: self.change(getattr(self, name), address - base, data, old)}
+
+    @staticmethod
+    def change(nso, address, data, old=None):
+        header, segments, zeroed = wlan_patch.read_nso(nso)
+        out, done = [], 0
+        for at, d in segments:
+            if at <= address < at + len(d):
+                place, done = address - at, done + 1
+                assert old is None or d[place:place + len(old)] == old
+                d = d[:place] + data + d[place + len(data):]
+            out.append((at, d))
+        assert done == 1
+        return wlan_patch.write_nso(header, out, zeroed, b"wlan\0")
+
+    def our_code(self):
+        """(address, bytes) of our code"""
+        return MAIN_SIZE, wlan_patch.read_nso(self.subsdk0)[1][0][1]
+
     def new(self, ready=True, ifidx=0):
         w = Wlan(self.patched, self.subsdk0)
         w.objects(ifidx)
@@ -163,7 +193,7 @@ class Tests:
 
     def in_use(self, w):
         """Asks through the sleep hook: 1 if a WPA3 connection turns wake-on-WLAN off, with that setting on."""
-        w.w(BASE + 0x2422C8 + 5, b"\1")
+        w.w(BASE + w.at(0x2422C8) + 5, b"\1")
         answer = w.run(0xE4618, 0xE4624)
         assert answer & 0xFFFFFFFF in (0, 1)
         assert [w.uc.reg_read(X[i]) for i in range(19, 30)] == [0xDEAD000000000000 + i for i in range(19, 30)]
@@ -185,10 +215,10 @@ class Tests:
 
     def no_float(self):
         """No instruction in our module may use the floating point registers."""
-        _, segments, _ = wlan_patch.read_nso(self.subsdk0)
-        for i, (word,) in enumerate(struct.iter_unpack("<I", segments[0][1][:len(segments[0][1]) & ~3])):
+        begin, code = self.our_code()
+        for i, (word,) in enumerate(struct.iter_unpack("<I", code[:len(code) & ~3])):
             group = word >> 25 & 15
-            assert group & 7 != 7 and not (group & 5 == 4 and word >> 26 & 1), f"at {MAIN_SIZE + 4 * i:#x}"
+            assert group & 7 != 7 and not (group & 5 == 4 and word >> 26 & 1), f"at {begin + 4 * i:#x}"
 
     def firmware_load(self):
         code, symbols = chip_patch.load_elf(self.chip_elf)
@@ -223,7 +253,7 @@ class Tests:
             if fits:
                 w.run_loader(w.bus)
                 continue
-            assert signed(w.call(0xFFCA0, w.bus, 0, 0, 0)) == -1, "must fail as other errors in the loader do"
+            assert signed(w.call(0xFFCA0, w.bus, 0, 0, 0)) == w.v.load_error, "must fail as other errors in the loader do"
             assert len(w.freed) == 2 and w.freed[-1][2] == 0x820, "the buffer must be freed"
             assert max(at + n for at, n in w.writes) == CHIP_RAM + base + FIRMWARE_SIZE, "nothing more may be written"
             w.out = w.alloc(0x40)
@@ -404,7 +434,7 @@ class Tests:
                 assert x.call(0x2A730, sm) == protected, "management protection"
                 bss = x.bss(RATES + ie, SSID)
                 x.run(0x3E784, 0x3E7F4, x21=bss, x27=0)  # reaches this place only if the parser accepts the element
-                key_mgmt = x.r32(STACK + 0x10000 - 0x800 + 0x20 + 0x14)
+                key_mgmt = x.r32(STACK + 0x10000 - 0x800 + x.v.choice_rsn + 0x14)
                 assert key_mgmt == (2 if ie != WPA3 or not expected else 0), "network choice"
                 out = x.alloc(512)
                 n = x.call(0x2A5E0, sm, out, 512) & 0xFFFFFFFF
@@ -416,7 +446,7 @@ class Tests:
         """The two places that check a client while we host must judge it as the original does."""
         _, ours, _ = wlan_patch.read_nso(self.patched)
         _, plain, _ = wlan_patch.read_nso(self.original)
-        for site in HOSTED_CALLS:
+        for site in map(self.at, HOSTED_CALLS):
             assert ours[0][1][site:site + 4] == plain[0][1][site:site + 4]
         w, s = self.new(), self.stock()
         for ie, want in ((WPA2, 0), (MIXED, 0), (WPA3, 4), (WPA3_FT, 4)):
@@ -470,7 +500,7 @@ class Tests:
         def copy(x, data, shift):
             entry = x.alloc(0x54 + len(data) + 32, b"\x77") + shift
             source = x.at_edge(bytes(0xB8) + data)
-            x.run(0x17AE4, 0x17AF4, x23=entry, x22=source, x21=len(data))
+            x.run(0x17AE4, 0x17AF4, x23=entry, **{x.v.copy_source: source, x.v.copy_length: len(data)})
             assert x.r(source + 0xB8, len(data)) == data, "the source was changed"
             assert set(x.r(entry, 0x54) + x.r(entry + 0x54 + len(data), 16)) == {0x77}, "wrote outside"
             return x.r(entry + 0x54, len(data))
@@ -597,10 +627,12 @@ class Tests:
         assert (f[11], f[12], f[13]) == (ssid.ljust(32, b"\0"), password.ljust(64, b"\0"), ie.ljust(64, b"\0"))
         assert f[14] == (H2E if h2e else b"").ljust(8, b"\0")
 
+    def our_memory(self, w):
+        return w.r(BASE + MAIN_SIZE, w.regions[-1][0] + w.regions[-1][1] - BASE - MAIN_SIZE)
+
     def no_secret_left(self, w, password):
         assert password not in w.stack, "the password is still on the stack"
-        ours = w.r(BASE + MAIN_SIZE, w.regions[-1][0] + w.regions[-1][1] - BASE - MAIN_SIZE)
-        assert password not in ours, "the password is still in our module's memory"
+        assert password not in self.our_memory(w), "the password is still in our module's memory"
 
     def wpa3_join(self, w, elements=WPA3, h2e=False, password=PASSWORD, ssid=SSID):
         w.fail = {}
@@ -712,7 +744,8 @@ class Tests:
         w = self.new()
         bss, net = w.bss(RATES + WPA3, SSID), w.network(SSID, PASSWORD)
         associate = w.associate
-        for breakage in ("work", "connection", "bss", "network", "other bss", "bssid", "ssid", "ssid length"):
+        for breakage in ("work", "connection", "bss", "network", "other bss", "bssid", "no bssid", "ssid", "ssid length",
+                         "copy of bssid"):
             def call(address, *args):
                 if address != 0x62850:
                     return Wlan.call(w, address, *args)
@@ -721,13 +754,17 @@ class Tests:
                 place, value = {"work": (w.wpa_s + 0x750, 0), "connection": (work + 0x30, 0),
                                 "bss": (connection + 8, 0), "network": (connection + 16, 0),
                                 "other bss": (connection + 8, w.bss(WPA3, SSID)), "bssid": (args[1], w.put(bytes(6))),
+                                "no bssid": (args[1], 0),
+                                "copy of bssid": (args[1], w.put(w.r(bss + 0x30, 6))),
                                 "ssid": (args[1] + 0x10, w.put(SSID)), "ssid length": (args[1] + 0x18, 5)}[breakage]
                 w.w64(place, value)
                 return Wlan.call(w, address, *args)
             w.call = call
             result, sent = associate(bss, net, OWN_IE)
             del w.call
-            assert result == 0 and not any(x[1] == "switch_sec_cfg" for x in sent), breakage
+            # The last one is right: with "force_skip_scan", wlan passes the address from the saved network.
+            wpa3 = breakage == "copy of bssid"
+            assert result == 0 and any(x[1] == "switch_sec_cfg" for x in sent) == wpa3, breakage
 
     # ---- events
     def success(self, w):
@@ -911,9 +948,9 @@ class Tests:
         w, s = self.new(), self.stock()
 
         def ask(x, setting):
-            x.w(BASE + 0x2422C8 + 5, bytes([setting]))
+            x.w(BASE + x.at(0x2422C8) + 5, bytes([setting]))
             return x.run(0xE4618, 0xE4624) & 1
-        assert w.r64(BASE + 0x1704C8) == BASE + 0x2422C8
+        assert w.r64(BASE + w.at(0x1704C8)) == BASE + w.at(0x2422C8)
         for setting in (0, 1):
             assert ask(w, setting) == ask(s, setting) == setting
         self.wpa3_join(w)
@@ -1253,43 +1290,21 @@ class Tests:
 
 def breaks(t, symbols):
     """Deliberate faults, to show that the tests notice them: (what, test that must fail, changed copy of the tests)."""
-    def main_change(address, data):
-        header, segments, zeroed = wlan_patch.read_nso(t.patched)
-        text = bytearray(segments[0][1])
-        text[address:address + 4] = data
-        return dict(patched=wlan_patch.write_nso(header, [(0, bytes(text))] + segments[1:], zeroed, b"wlan\0"))
-
-    def ours_change(address, data, old=None):
-        header, segments, zeroed = wlan_patch.read_nso(t.subsdk0)
-        out = []
-        for at, d in segments:
-            if at <= address - MAIN_SIZE < at + len(d):
-                place = address - MAIN_SIZE - at
-                assert old is None or d[place:place + len(old)] == old
-                d = d[:place] + data + d[place + len(data):]
-            out.append((at, d))
-        return dict(subsdk0=wlan_patch.write_nso(header, out, zeroed, b"\0"))
-
     def without(site):
-        return main_change(site, bytes.fromhex(next(h[1] for h in wlan_patch.HOOKS if h[0] == site)))
+        return t.changed(t.at(site), t.original_at(t.at(site)))
 
-    def host_hook_missing():
-        header, segments, zeroed = wlan_patch.read_nso(t.on[0])
-        text = bytearray(segments[0][1])
-        text[HOST_SITE:HOST_SITE + 4] = bytes.fromhex(wlan_patch.CHANNEL_HOOKS[0][1])
-        return dict(on=(wlan_patch.write_nso(header, [(0, bytes(text))] + segments[1:], zeroed, b"wlan\0"), t.on[1]))
-
-    hosted = main_change(0x96070, wlan_patch.branch(0x96070, symbols["hook_parse_rsn"], True))
-    text = wlan_patch.read_nso(t.subsdk0)[1][0][1]
-    begin = symbols["send_plan"] - MAIN_SIZE
+    hosted = t.changed(t.at(0x96070), wlan_patch.branch(t.at(0x96070), symbols["hook_parse_rsn"], True))
+    first, text = t.our_code()
+    begin = symbols["send_plan"] - first
     # the last instruction in send_plan that stores a zero byte
     wipe = [i for i in range(begin, text.index(bytes.fromhex("c0035fd6"), begin), 4)
             if struct.unpack_from("<I", text, i)[0] & 0xFFC0001F == 0x3800001F
-            or struct.unpack_from("<I", text, i)[0] & 0xFFE0FC1F == 0x3820681F][-1] + MAIN_SIZE
+            or struct.unpack_from("<I", text, i)[0] & 0xFFE0FC1F == 0x3820681F][-1] + first
 
     for what, test, change in [
-        ("one wrong byte in the chip code", "firmware_load", ours_change(symbols["chip_code"] + 9000, b"\x5A")),
-        ("no module header", "start_up", ours_change(symbols["module_header"], b"MOD1", b"MOD0")),
+        ("one wrong byte in the chip code", "firmware_load", t.changed(symbols["chip_code"] + 9000, b"\x5A")),
+        *([("no module header", "start_up", t.changed(symbols["module_header"], b"MOD1", b"MOD0"))]
+          if "module_header" in symbols else []),
         ("parser hook missing", "parser", without(0x34CB0)),
         ("parser hook missing in the status text", "parser_other_callers", without(0x2A68C)),
         ("parser hook missing in the protection check", "parser_other_callers", without(0x2A768)),
@@ -1306,14 +1321,15 @@ def breaks(t, symbols):
         ("event hook missing", "events", without(0x62D80)),
         ("firmware hook missing", "firmware_load", without(0x1000C4)),
         ("connect hook returns at once", "stock_joins",
-         ours_change(symbols["hook_associate"], bytes.fromhex("c0035fd6"))),
-        ("password not wiped", "joins", ours_change(wipe, bytes.fromhex("1f2003d5"))),
-        ("hosting hook missing", "channels_host", host_hook_missing()),
+         t.changed(symbols["hook_associate"], bytes.fromhex("c0035fd6"))),
+        ("password not wiped", "joins", t.changed(wipe, bytes.fromhex("1f2003d5"))),
+        ("hosting hook missing", "channels_host", dict(on=(t.change(t.on[0], t.at(HOST_SITE), t.original_at(t.at(HOST_SITE))), t.on[1]))),
     ]:
-        copy = Tests(t.original, change.get("patched", t.patched), change.get("subsdk0", t.subsdk0), t.chip_elf,
-                     change.get("on", t.on))
-        copy.symbols, copy.main_path, copy.driver_elf = symbols, t.main_path, t.driver_elf
-        yield what, test, copy
+        if test in [name for _, name in t.LIST]:
+            other = copy.copy(t)
+            vars(other).update(change)
+            other.deepest = {}
+            yield what, test, other
 
 
 def build(paths, files, on):
@@ -1325,9 +1341,9 @@ def build(paths, files, on):
     return t
 
 
-def start_worker(*args):
+def start_worker(factory, args):
     global worker, faults
-    worker = build(*args)
+    worker = factory(*args)
     faults = None
 
 
@@ -1340,8 +1356,8 @@ def run_test(name):
 def run_fault(index):
     global faults
     faults = faults or list(breaks(worker, worker.symbols))
-    _, name, copy = faults[index]
-    return copy.run(name)
+    _, name, broken = faults[index]
+    return broken.run(name)
 
 
 def outcome(future):
@@ -1352,16 +1368,12 @@ def outcome(future):
         return False, f"{type(e).__name__}: {e}"
 
 
-def main():
-    if len(sys.argv) != 4:
-        sys.exit(__doc__)
-    paths = sys.argv[1:]
-    files = wlan_patch.run(*paths, say=lambda *_: None)
-    on = wlan_patch.run(*paths, say=lambda *_: None, channels_149=True)
-    t = build(paths, files, on)
+def run_all(factory, args):
+    """Runs all tests and faults of the object that factory(*args) makes. Returns how many failed."""
+    t = factory(*args)
     failed, passed, deepest = 0, set(), {}
     with ProcessPoolExecutor(min(4, os.cpu_count() or 1), initializer=start_worker,
-                             initargs=(paths, files, on)) as pool:
+                             initargs=(factory, args)) as pool:
         jobs = [(title, name, pool.submit(run_test, name)) for title, name in t.LIST]
         for title, name, job in jobs:
             ran, result = outcome(job)
@@ -1372,7 +1384,6 @@ def main():
                 passed.add(name)
             print("ok  " if problem is None else "FAIL", title, *(["-", problem] if problem else []), flush=True)
         faults = [(what, name) for what, name, _ in breaks(t, t.symbols)]
-        assert all(name in [n for _, n in t.LIST] for _, name in faults)
         # A fault only counts if its test passes without it.
         jobs = [(what, pool.submit(run_fault, i) if name in passed else None)
                 for i, (what, name) in enumerate(faults)]
@@ -1383,6 +1394,16 @@ def main():
             print("ok  " if noticed else "FAIL", f"Noticed: {what}" if noticed else f"NOT NOTICED: {what}",
                   *([] if ran else ["-", problem]), flush=True)
     print("deepest stack use, patched / original:", ", ".join(f"{k} {a} / {b}" for k, (a, b) in deepest.items()))
+    return failed
+
+
+def main():
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    paths = sys.argv[1:]
+    files = wlan_patch.run(*paths, say=lambda *_: None)
+    on = wlan_patch.run(*paths, say=lambda *_: None, channels_149=True)
+    failed = run_all(build, (paths, files, on))
     sys.exit(f"{failed} failed" if failed else 0)
 
 

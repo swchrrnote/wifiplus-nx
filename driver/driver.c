@@ -70,6 +70,14 @@ static uint32_t read_be32(const uint8_t *p)
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
 }
 
+static bool same_address(const uint8_t *a, const uint8_t *b)
+{
+    for (size_t i = 0; i < 6; i++)
+        if (a[i] != b[i])
+            return false;
+    return true;
+}
+
 /* ---- what wlan and the settings screen see ---- */
 
 /* Replaces the calls to wlan_parse_rsn, except the two that check clients while we host. */
@@ -109,10 +117,12 @@ static int make_plan(void *drv, const void *params)
     const void *network = FIELD(const void *, connection, CONNECTION_NETWORK);
     if (!bss || !network)
         return 0;
-    /* Is it really the connection that params describes? */
+    /* Is it really the connection that params describes? The router's address can be the copy in the saved network
+     * instead of the one in bss: wlan uses that if it was asked to join without a scan ("force_skip_scan"). */
+    const uint8_t *bssid = CONST_FIELD(const uint8_t *, params, PARAMS_BSSID);
     const uint8_t *ssid = CONST_FIELD(const uint8_t *, params, PARAMS_SSID);
     const size_t ssid_len = CONST_FIELD(size_t, params, PARAMS_SSID_LEN);
-    if (CONST_FIELD(const uint8_t *, params, PARAMS_BSSID) != bss + BSS_BSSID || ssid != bss + BSS_SSID ||
+    if (!bssid || !same_address(bssid, bss + BSS_BSSID) || ssid != bss + BSS_SSID ||
         ssid_len != CONST_FIELD(size_t, bss, BSS_SSID_LEN))
         return 0;
     const uint8_t *rsn = wlan_bss_get_ie(bss, ELEMENT_RSN);
@@ -304,9 +314,8 @@ static void *our_event_node(void *interfaces, const uint8_t *event)
     memcpy(&data, event + EVENT_DATA, sizeof data);
     if (data.magic != SWITCH_A3_SUP_EVENT_MAGIC || data.akm != METHOD_SAE)
         return NULL;
-    for (size_t i = 0; i < sizeof session_bssid; i++) /* a late event may be about the previous router */
-        if (event[EVENT_ADDRESS + i] != session_bssid[i])
-            return NULL;
+    if (!same_address(event + EVENT_ADDRESS, session_bssid)) /* a late event may be about the previous router */
+        return NULL;
     void *node = session_node(interfaces, event[EVENT_IFIDX]);
     /* No answer can come before the join is under way: such an event is left over from an earlier attempt. */
     return node && FIELD(int, session_wpa_s, WPA_S_STATE) >= STATE_ASSOCIATING ? node : NULL;

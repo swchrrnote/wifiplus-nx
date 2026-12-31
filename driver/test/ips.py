@@ -45,6 +45,9 @@ def apply(raw, ips):
 class Wlan23(Wlan):
     """wlan of 23.6.0, only for the function that starts hosting: it needs no run-time linking."""
 
+    def at(self, address):
+        return address  # host23 names the places of 23.6.0 itself
+
     def start_up(self):
         pass
 

@@ -5,7 +5,7 @@ import struct, sys
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).parents[2] / "tools")]
-import wlan_patch
+import places, wlan_patch
 from unicorn import (Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_INTR, UC_HOOK_MEM_INVALID,
                      UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_EXEC, UC_PROT_READ, UC_PROT_WRITE)
 from unicorn.arm64_const import *
@@ -34,9 +34,11 @@ def signed(v):
 
 
 class Wlan:
-    """main and subsdk0 are NSO files as bytes. Without subsdk0 this is the original module."""
+    """main and subsdk0 are NSO files as bytes. Without subsdk0 this is the original module, or one with an IPS file.
+    Addresses in main are given as those of 20.3.0, and at() turns them into those of the version at hand."""
 
     def __init__(self, main, subsdk0=None):
+        self.v = places.VERSIONS[main[0x40:0x54].hex()]
         self.uc = uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
         uc.reg_write(UC_ARM64_REG_CPACR_EL1, 3 << 20)
         self.regions, self.errors, self.stubs = [], [], {}
@@ -64,6 +66,11 @@ class Wlan:
             self.uc.mem_write(base + at, data)
             self.uc.mem_protect(base + at, size, (RX, RO, RW)[i])
             self.regions.append((base + at, size, (3, 3, 4)[i], (5, 1, 3)[i]))
+
+    def at(self, address):
+        if self.v.places is None or not 0 <= address < MAIN_SIZE:  # our module and stand-ins
+            return address
+        return self.v.places[address]
 
     # ---- memory and calls
     def alloc(self, n, fill=b"\0"):
@@ -120,7 +127,7 @@ class Wlan:
             uc.reg_write(reg, 0xD00D000000000000 + i)
         uc.reg_write(UC_ARM64_REG_SP, sp)
         uc.reg_write(UC_ARM64_REG_X30, STOP)
-        uc.emu_start(BASE + address, STOP, count=limit)
+        uc.emu_start(BASE + self.at(address), STOP, count=limit)
         assert uc.reg_read(UC_ARM64_REG_PC) == STOP, f"{address:#x} did not return"
         assert uc.reg_read(UC_ARM64_REG_SP) == sp, f"{address:#x}: stack pointer not restored"
         assert [uc.reg_read(X[i]) for i in range(19, 30)] == [0xDEAD000000000000 + i for i in range(19, 30)], \
@@ -137,6 +144,7 @@ class Wlan:
         for i in range(31):
             uc.reg_write(X[i], regs.get(f"x{i}", 0xDEAD000000000000 + i))
         uc.reg_write(UC_ARM64_REG_SP, sp)
+        begin, end = self.at(begin), self.at(end)
         uc.emu_start(BASE + begin, BASE + end, count=100_000_000)
         assert uc.reg_read(UC_ARM64_REG_PC) == BASE + end and uc.reg_read(UC_ARM64_REG_SP) == sp
         return uc.reg_read(UC_ARM64_REG_X0)
@@ -164,18 +172,21 @@ class Wlan:
 
     def start_up(self):
         """Runs wlan's own start-up code: it relocates main, then finds and links every other module in memory."""
-        dynamic = BASE + 0x16F968
+        dynamic, modules = BASE + self.at(0x16F968), BASE + self.at(0x21A8F0)
         # As the entry point at 0x34..0x54 does. An endless loop there means that a module was not accepted.
         for function in (0x4B0, 0x6A0):
             self.call(function, BASE, dynamic)
         assert not self.errors, self.errors
-        self.modules, node = [], self.r64(BASE + 0x21A8F0 + 8)
-        while node != BASE + 0x21A8F0:
+        self.modules, node = [], self.r64(modules + 8)
+        while node != modules:
             self.modules.append(self.r64(node + 40) - BASE)
             node = self.r64(node + 8)
 
     def stub(self, address, fn):
         """Replaces a function of wlan. A second call for the same address replaces the first."""
+        address = self.at(address)
+        if address is None:
+            return
         known, self.stubs[address] = address in self.stubs, fn
         if known:
             return
@@ -275,7 +286,8 @@ class Wlan:
         self.stub(0x1E010, set_state)
         self.stub(0x2FB60, note("port enabled"))
         self.stub(0x2FB80, note("port valid"))
-        self.uc.hook_add(UC_HOOK_CODE, supplicant_event, begin=BASE + 0x3FA20, end=BASE + 0x3FA20)
+        self.uc.hook_add(UC_HOOK_CODE, supplicant_event, begin=BASE + self.at(0x3FA20),
+                         end=BASE + self.at(0x3FA20))
 
     # ---- wlan's objects, as far as the tested code reads them
     def objects(self, ifidx=0):
@@ -299,7 +311,7 @@ class Wlan:
             self.w64(wpa_s + 0x298, self.alloc(0x800))
             self.w64(wpa_s + 0x2A8, self.alloc(0x200))
             self.w64(wpa_s + 0x2B0, self.report)
-            self.w64(wpa_s + 0x288, BASE + 0x16B8D8)
+            self.w64(wpa_s + 0x288, BASE + self.at(0x16B8D8))
             self.w64(wpa_s + 0x490, 0x200008A40)
             self.w64(wpa_s + 0x118, self.alloc(0x500))
         self.w64(self.interfaces, other + 8)
@@ -357,7 +369,8 @@ class Wlan:
             for at, v in ((0x70, 0), (0x74, 2), (0x78, 2), (0x80, 4)):
                 self.w32(p + at, v)
         self.iovars.clear()
-        result = signed(self.call(self.r64(BASE + 0x16B8D8 + 80) - BASE, self.drv, p))
+        assert self.r64(BASE + self.at(0x16B8D8) + 80) == BASE + self.at(0x62850)
+        result = signed(self.call(0x62850, self.drv, p))
         return result, list(self.iovars)
 
     def event(self, kind, status=0, reason=0, data=b"", ifidx=None, flags=0, address=bytes.fromhex("06aabbccddee")):
@@ -366,7 +379,8 @@ class Wlan:
                            address, b"wlan0", 0, self.ifidx if ifidx is None else ifidx)
         holder = self.put(struct.pack("<Q", self.interfaces))
         self.log.clear()
-        self.call(self.r64(BASE + 0x16B8D8 + 0xA8) - BASE, holder, self.at_edge(bytes(10) + head + data))
+        assert self.r64(BASE + self.at(0x16B8D8) + 0xA8) == BASE + self.at(0x62D70)
+        self.call(0x62D70, holder, self.at_edge(bytes(10) + head + data))
         return list(self.log)
 
     def prepare_download(self, ram_size=0xC0000, ram_base=CHIP_RAM_BASE):
@@ -403,6 +417,7 @@ class Wlan:
             uc.reg_write(X[i], 0xDEAD000000000000 + i)
         for reg, v in ((X[0], bus), (X[1], 0), (X[2], 0), (X[3], 0), (UC_ARM64_REG_SP, sp)):
             uc.reg_write(reg, v)
-        uc.emu_start(BASE + 0xFFCA0, BASE + 0x1000C8, count=100_000_000)
-        assert uc.reg_read(UC_ARM64_REG_PC) == BASE + 0x1000C8, "the loader stopped early"
-        assert uc.reg_read(UC_ARM64_REG_SP) == sp - 0x70 and uc.reg_read(X[19]) == bus
+        stop = BASE + self.at(0x1000C8)
+        uc.emu_start(BASE + self.at(0xFFCA0), stop, count=100_000_000)
+        assert uc.reg_read(UC_ARM64_REG_PC) == stop, "the loader stopped early"
+        assert uc.reg_read(UC_ARM64_REG_SP) == sp - self.v.loader_frame and uc.reg_read(X[19]) == bus
