@@ -22,7 +22,7 @@ unknown: the setting appeared in 21.0.0.
 
 - **Chip code and channel table:** the same bytes at new places in the module.
 - **Local play guard:** the channel is turned into a frequency at `0xe5dd0` (`bl 0xb3230`), and the exit for "not started" is
-  `0xe5cc0`. There are 2,428 unused bytes after the code (`0x122684`).
+  `0xe5cbc`. There are 2,428 unused bytes after the code (`0x122684`). Done in the [IPS file](../components/ips_patch.md).
 - **WPA3:** the driver's hooks have to be found again. Of 13 places, a simple comparison finds 6. The rest of the code was
   compiled differently.
 - New: `wlan_regulatory_domain_by_user` can replace the factory code (`0xb2a60`). Not examined further.
