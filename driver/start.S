@@ -11,6 +11,8 @@ module_start:
 module_entry:
     brk #0
 
+/* A section of its own, because the IPS build has no module header. */
+.section .text.hooks, "ax", %progbits
 /* Replaces `bl wlan_free` right after the firmware image was written. The chip's bus object is in x19 there. */
 .global hook_firmware_loaded
 .type hook_firmware_loaded, %function

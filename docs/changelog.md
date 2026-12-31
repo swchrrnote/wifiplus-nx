@@ -2,6 +2,11 @@
 
 ## 2026-12-31
 
+- **wpa3_ips**: WPA3 as [one IPS file](components/wpa3_ips.md) for HOS 20.3.0 and 23.6.0, without loader or `subsdk0`. Passes the
+  emulator tests on both. Not run on a console yet.
+- **Driver**: also recognises a WPA3 network when Horizon asks to [join without a scan](findings/wpa3_port.md). Applies to the loader
+  build too, from the next one on. Not run on a console yet.
+- Correction: Nintendo's `wlan` can't host with WPA3 in 23.6.0 either. See [the port](findings/wpa3_port.md).
 - [WPA3 on HOS 23.6.0 and as an IPS file](findings/wpa3_port.md): both look possible. All hooks found, nothing built.
 - **ips_patch** also makes a file for HOS 23.6.0, with the channels only. Not run on a console yet.
 - [`wlan` of HOS 23.6.0](findings/wlan_23.6.0.md) compared with 20.3.0: the chip firmware is identical, and an OLED gets 80 MHz

@@ -5,9 +5,9 @@
 
   py -3 ips_patch.py main output_folder
 
-"main" is the file from your own console's wlan ExeFS, of HOS 20.3.0 or 23.6.0 (which has 80 MHz already). It is only read, to check that every byte to be
-replaced is the expected one: Atmosphere itself does not check that. The IPS file holds only our changes, nothing of
-Nintendo's, and needs no subsdk0. It does not contain WPA3.
+"main" is the file from your own console's wlan ExeFS, of HOS 20.3.0 or 23.6.0 (which has 80 MHz already). It is only
+read, to check that every byte to be replaced is the expected one: Atmosphere itself does not check that. The IPS file
+holds only our changes, nothing of Nintendo's, and needs no subsdk0. WPA3 is a file of its own, see wpa3_ips.py. Both work together or alone.
 
 exefs_patches also applies to sysMMC when that is started with Atmosphere. See docs/components/ips_patch.md.
 """
@@ -66,8 +66,8 @@ def changes(v):
     return sorted(out)
 
 
-def check(raw):
-    """Returns the version of this wlan module. Raises if it is unknown or has other bytes than expected."""
+def read(raw):
+    """Returns (version, the module as it lies in memory). Raises if the version is unknown."""
     header, segments, _ = wlan_patch.read_nso(raw)
     v = VERSIONS.get(header[0x40:0x54].hex())
     if not v or any(header[0x54:0x60]):
@@ -75,18 +75,39 @@ def check(raw):
     image = bytearray()
     for at, data in segments:
         image += bytes(at - len(image)) + data  # the loader fills the gaps with zeroes too
+    return v, bytes(image)
+
+
+def check(raw):
+    """Returns the version of this wlan module. Raises if it is unknown or has other bytes than expected."""
+    v, image = read(raw)
     for at, old, _, what in changes(v):
         if image[at:at + len(old)] != old:
             raise wlan_patch.Refused(f"unexpected bytes at {at:#x} ({what})")
     return v
 
 
-def build(v):
+def make(records):
+    """The IPS file for [(address in the module, new bytes)]."""
     out = b"PATCH"
-    for at, _, new, _ in changes(v):
-        assert HEADER + at != 0x454F46  # would read as the end mark
+    for at, new in records:
+        assert HEADER + at != 0x454F46 and 0 < len(new) < 0x10000  # that offset would read as the end mark
         out += struct.pack(">I", HEADER + at)[1:] + struct.pack(">H", len(new)) + new
     return out + b"EOF"
+
+
+def build(v):
+    return make([(at, new) for at, _, new, _ in changes(v)])
+
+
+def write(output, name, module, ips):
+    """Writes the file where Atmosphere looks for it, below the output folder. Returns its path."""
+    folder = os.path.join(output, "atmosphere", "exefs_patches", name)
+    path = os.path.join(folder, module.upper() + ".ips")
+    os.makedirs(folder, exist_ok=True)
+    with open(path, "xb") as f:  # never overwrite
+        f.write(ips)
+    return path
 
 
 def main():
@@ -94,11 +115,7 @@ def main():
         sys.exit(__doc__)
     try:
         v = check(open(sys.argv[1], "rb").read())
-        folder = os.path.join(sys.argv[2], "atmosphere", "exefs_patches", v.name)
-        path = os.path.join(folder, v.module.upper() + ".ips")
-        os.makedirs(folder, exist_ok=True)
-        with open(path, "xb") as f:  # never overwrite
-            f.write(build(v))
+        path = write(sys.argv[2], v.name, v.module, build(v))
     except (wlan_patch.Refused, OSError) as e:
         sys.exit(f"Nothing written: {e}")
     print(f"wlan of HOS {v.hos}")

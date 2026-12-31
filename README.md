@@ -1,6 +1,6 @@
 # nx-wlan
 
-Better Wi-Fi for Horizon OS on the **Switch OLED**, on **emuMMC only**: WPA3, more 5 GHz channels and higher speed.
+Better Wi-Fi for Horizon OS on the **Switch OLED**: WPA3, more 5 GHz channels and higher speed.
 
 **State:** **WPA3 works on a real OLED**, including after sleep, and WPA2 still works as before
 ([first test](docs/findings/console_tests.md)). That is one console and one router so far, and local play is untested. A phone
@@ -8,11 +8,20 @@ hotspot on channel 149 works too. A
 [fault in Nintendo's driver](docs/findings/speed.md) keeps an OLED at 20 MHz. With our fix, WPA2 is about twice as fast: 204
 Mbit/s down and 290 up. WPA3 is still slow; the cause is found and a fix is being tested.
 
-Only for system version 20.3.0 with Atmosphere 1.12.3.
+Two ways to install it, both for Atmosphere 1.12.3:
+
+| | [IPS files](docs/components/wpa3_ips.md) | [Our loader](loader/README.md) |
+|---|---|---|
+| System versions | 20.3.0 and 23.6.0 | 20.3.0 |
+| Applies to | Everything started with Atmosphere, **sysMMC too** | emuMMC only |
+| Works with other custom loaders | Yes | No |
+| Can be shared | Yes, it is only our code | No, it contains Nintendo's code |
+| State | Emulator tests only | Works on a console |
 
 ## How it works
 
-Nintendo's own Wi-Fi driver, `wlan`, stays in charge. We patch a copy of it and load a small module next to it.
+Nintendo's own Wi-Fi driver, `wlan`, stays in charge. This is how it works with our loader: we patch a copy of `wlan` and load a
+small module next to it. The IPS files make the same changes in memory, and put our module's code into unused space in `wlan`.
 
 ```
  Games, settings screen
@@ -47,7 +56,7 @@ The patching happens on your PC, with files from your own console. This reposito
 | `driver/` | Our module `subsdk0`, and its emulator tests | [Page](driver/README.md) |
 | `loader/` | Our change to Atmosphere's loader | [Page](loader/README.md) |
 | `probe/` | Measuring app for the console | [Page](docs/components/probe.md) |
-| `tools/` | Python tools for the PC | [Patch tool](driver/README.md#patch), [channels](docs/components/channel_patch.md), [IPS file](docs/components/ips_patch.md), [speed test](docs/components/speedtest.md) |
+| `tools/` | Python tools for the PC | [Patch tool](driver/README.md#patch), [channels](docs/components/channel_patch.md), IPS files for [WPA3](docs/components/wpa3_ips.md) and [channels](docs/components/ips_patch.md), [speed test](docs/components/speedtest.md) |
 | `docs/` | One page per part, and what we found out | [Overview](docs/main.md) |
 
 `results/` is created by the first measurement. It is private: it may contain router addresses.

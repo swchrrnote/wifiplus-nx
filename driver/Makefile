@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 swchrrnote
-# Builds subsdk0, the part of the WPA3 driver that runs inside wlan. Needs devkitA64, and chip/ built first.
+# Builds the part of the WPA3 driver that runs inside wlan: as the module subsdk0 for our loader, and as code for an IPS
+# file (tools/wpa3_ips.py). Needs devkitA64, and chip/ built first.
 ifeq ($(strip $(DEVKITA64)),)
 $(error "Please set DEVKITA64, for example: export DEVKITA64=/opt/devkitpro/devkitA64")
 endif
@@ -20,7 +21,7 @@ FLAGS   := -march=armv8-a -mtune=cortex-a57 -mgeneral-regs-only -mstrict-align -
 CFLAGS  := $(FLAGS) -std=gnu11 -Os -fno-builtin -fno-pic -fno-jump-tables -fno-stack-protector -fno-unwind-tables \
            -fno-asynchronous-unwind-tables -fno-common -fno-tree-loop-distribute-patterns -fstack-usage \
            -ffunction-sections -fdata-sections -Wstack-usage=320
-LDFLAGS  = $(FLAGS) -static -T subsdk0.ld -Wl,--build-id=none,--gc-sections,--fatal-warnings,--orphan-handling=error \
+LDFLAGS  = $(FLAGS) -static $(SCRIPTS) -Wl,--build-id=none,--gc-sections,--fatal-warnings,--orphan-handling=error \
            -Wl,-Map,$(@:.elf=.map)
 
 HOOKS := hook_parse_rsn hook_scan_copy hook_associate hook_before_join hook_chip_event hook_firmware_loaded \
@@ -30,7 +31,15 @@ OBJS  := $(addprefix $(BUILD)/,start.S.o rsn.c.o driver.c.o)
 
 DIAG_HOOKS := hook_link_report hook_set_mode_diag
 ELFS := $(BUILD)/subsdk0.elf $(BUILD)/subsdk0-diag.elf $(BUILD)/subsdk0-rom.elf
-all: $(ELFS)
+# For the IPS file, one per version of wlan. Without the hosting hook, which the channel IPS file brings itself.
+VERSIONS := 20.3.0 23.6.0
+IPS_ELFS := $(VERSIONS:%=$(BUILD)/ips-%.elf)
+all: $(ELFS) $(IPS_ELFS)
+$(ELFS): SCRIPTS := -T wlan-20.3.0.ld -T subsdk0.ld
+$(IPS_ELFS): SCRIPTS = -T $(@:$(BUILD)/ips-%.elf=wlan-%.ld) -T ips.ld
+$(IPS_ELFS): HOOKS := $(filter-out hook_host_frequency,$(HOOKS))
+$(IPS_ELFS): $(BUILD)/start.S.o ips.ld
+$(BUILD)/ips-%.elf: wlan-%.ld
 
 # start.S carries the chip code: the diagnostic build has its own copy, with the diagnostic chip code.
 $(BUILD)/start.S.o: CFLAGS += -DCHIP_CODE_SIZE=$(CHIP_CODE_SIZE) -DCHIP_BIN='"$(CHIP).bin"'
@@ -53,7 +62,8 @@ $(BUILD)/subsdk0-rom.elf: $(BUILD)/rom.c.o $(BUILD)/start-rom.S.o
 $(BUILD)/subsdk0-rom.elf: HOOKS += $(DIAG_HOOKS)
 $(BUILD)/subsdk0.elf: $(BUILD)/start.S.o
 $(BUILD)/subsdk0-diag.elf: $(BUILD)/start-diag.S.o
-$(ELFS): $(filter-out %/start.S.o,$(OBJS)) subsdk0.ld
+$(ELFS): subsdk0.ld wlan-20.3.0.ld
+$(ELFS) $(IPS_ELFS): $(filter-out %/start.S.o,$(OBJS))
 	@if $(READELF) -rW $(filter %.o,$^) | grep -E 'R_AARCH64_(ABS|MOVW|TLS|.*GOT)'; then echo "absolute address found"; exit 1; fi
 	$(CC) $(LDFLAGS) $(addprefix -Wl$(comma)-u$(comma),$(HOOKS)) $(LINKED) -o $@
 	$(SIZE) $@

@@ -7,7 +7,7 @@
 | 20.3.0 | [80 MHz fix](../findings/speed.md) and [channels 149-165](channel_patch.md) | 107 bytes |
 | 23.6.0 | Channels 149-165. An OLED [has 80 MHz already](../findings/wlan_23.6.0.md) | 98 bytes |
 
-It does not contain WPA3, [which would be possible](../findings/wpa3_port.md).
+It does not contain WPA3, which is [a file of its own](wpa3_ips.md). Both can be installed at once.
 
 **State:** passes the emulator tests. The IPS files themselves have not run on a console. The same changes to 80 MHz and to the
 channel table have on 20.3.0, as part of our own builds.

@@ -32,6 +32,9 @@ make
 
 The build stops if the module would need relocation or constructors, because nothing would run them.
 
+It also makes `ips-20.3.0.elf` and `ips-23.6.0.elf`, the same code placed inside `wlan`, for the
+[WPA3 IPS file](../docs/components/wpa3_ips.md).
+
 ## Patch
 
 Needs `main` from your own console's `wlan` ExeFS, still compressed:

@@ -16,6 +16,7 @@ is known.
 | [Loader](../loader/README.md) | Loads our `wlan` files on emuMMC only | [Works on an OLED](findings/console_tests.md) |
 | [channel_patch](components/channel_patch.md) | Optional: channels 149-165 on `U1` consoles, off by default | [Works on an OLED](findings/console_tests.md) |
 | [ips_patch](components/ips_patch.md) | Channels 149-165 (and 80 MHz on 20.3.0) as one IPS file | Passes the emulator tests, not run on a console |
+| [wpa3_ips](components/wpa3_ips.md) | WPA3 as one IPS file for 20.3.0 or 23.6.0, without a loader | Passes the emulator tests, not run on a console |
 | [clm_dump](components/clm_dump.md) | Lists the channel profiles in the Wi-Fi firmware | Works on the known image |
 
 ## Findings
