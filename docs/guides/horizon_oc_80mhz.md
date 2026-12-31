@@ -196,8 +196,8 @@ If the IPS file from (a) is also installed, it is applied first, the search find
 
 ## Other system versions
 
-Only 20.3.0 was examined. 21.0.0 added a setting named `force_enable_80mhz_support`, so its `wlan` may differ, and the bug
-may or may not still exist there. To check a new version:
+The patch is for 20.3.0. [23.6.0 does not have the bug](../findings/wlan_23.6.0.md): an OLED gets 80 MHz there by itself.
+Versions in between were not examined. To check one:
 
 1. Unpack its `wlan` and search for the 16-byte signature. Register or code changes can break the match even if the bug is
    still there.
@@ -247,7 +247,7 @@ The chip reported 80 MHz and `bw_cap` 7 with the fix, and 20 MHz and `bw_cap` 1 
 
 - Does the IPS file apply to `wlan` at boot as expected, with Atmosphere's loader and with `hoc.kip`?
 - Does local play still work on a console?
-- Does 21.0.0 or later have the same bug?
+- From which version on is the bug gone? In 23.6.0 [it is](../findings/wlan_23.6.0.md), so the patch is not needed there.
 - Do other routers and channels behave the same?
 - Should this be in Horizon-OC itself, or stay a separate optional download?
 

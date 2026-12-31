@@ -2,6 +2,8 @@
 
 ## 2026-12-31
 
+- [`wlan` of HOS 23.6.0](findings/wlan_23.6.0.md) compared with 20.3.0: the chip firmware is identical, and an OLED gets 80 MHz
+  without a patch.
 - **ips_patch**: the 80 MHz fix and channels 149-165 as [one IPS file](components/ips_patch.md), without `subsdk0`. Not run on a
   console yet.
 
