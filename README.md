@@ -16,7 +16,7 @@ Two ways to install it, both for Atmosphere 1.12.3:
 | Applies to | Everything started with Atmosphere, **sysMMC too** | emuMMC only |
 | Works with other custom loaders | Yes | No |
 | Can be shared | Yes, it is only our code | No, it contains Nintendo's code |
-| State | Emulator tests only | Works on a console |
+| State | [Channels](docs/components/ips_patch.md) work on a 23.6.0 console, the rest emulator tests only | Works on a console |
 
 ## How it works
 

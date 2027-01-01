@@ -1,6 +1,6 @@
 # `wlan` in HOS 23.6.0
 
-Compared with 20.3.0 by reading the code. Nothing here has run on a console.
+Compared with 20.3.0 by reading the code. Of this, only the [channel patch](console_tests.md) has run on a console.
 
 | | 20.3.0 | 23.6.0 |
 |---|---|---|

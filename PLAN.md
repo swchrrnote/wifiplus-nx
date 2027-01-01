@@ -8,7 +8,7 @@ Status, 31 December 2026: **WPA3 works on an OLED** ([first test](docs/findings/
 | Channels 149-165 (Phase 4) | Works, optional, [page](docs/components/channel_patch.md) |
 | WPA3 (Phase 6) | Works; local play untested, [page](driver/README.md) |
 | Speed (Phase 5) | 80 MHz works and doubles the speed on WPA2. WPA3 is still slow; the cause is found and a fix is being tested, [findings](docs/findings/speed.md) |
-| IPS files, for 20.3.0 and 23.6.0 | Pass the emulator tests, not run on a console: [WPA3](docs/components/wpa3_ips.md), [80 MHz and channels](docs/components/ips_patch.md) |
+| IPS files, for 20.3.0 and 23.6.0 | The [channel file](docs/components/ips_patch.md) for 23.6.0 works on a console. The one for 20.3.0 and [WPA3](docs/components/wpa3_ips.md) pass the emulator tests only |
 
 **Direction since 31 December 2026:** IPS files are what we build for. They need no loader, so there will be no merged build with
 Horizon-OC. Our own loader stays for tests and for emuMMC only. Bruno St John's repository has no newer Wi-Fi code than the

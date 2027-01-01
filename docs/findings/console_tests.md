@@ -1,6 +1,13 @@
 # Console tests
 
-What our builds did on a real console. OLED, HOS 20.3.0, Atmosphere 1.12.3, emuMMC.
+What our builds did on a real console. OLED, HOS 20.3.0, Atmosphere 1.12.3, emuMMC, unless a test says otherwise.
+
+## 2027-01-01: channel IPS file on HOS 23.6.0
+
+The [IPS file with channels 149-165](../components/ips_patch.md) for 23.6.0, without our loader. The user reports that it works
+fine. It is the first of our patches to run on 23.6.0, and the first of our IPS files to run at all.
+
+Not recorded: which channel, what kind of network, the speed, and sleep. Whether 80 MHz is on by itself in 23.6.0 is still open.
 
 ## 2026-12-27: decrypted messages on WPA3
 

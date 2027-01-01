@@ -9,7 +9,8 @@
 
 It does not contain WPA3, which is [a file of its own](wpa3_ips.md). Both can be installed at once.
 
-**State:** passes the emulator tests. The IPS files themselves have not run on a console. The same changes to 80 MHz and to the
+**State:** passes the emulator tests. The 23.6.0 file [works on a console](../findings/console_tests.md), reported without details.
+The 20.3.0 file has not run on one. The same changes to 80 MHz and to the
 channel table have on 20.3.0, as part of our own builds.
 
 ## Read first
@@ -55,7 +56,7 @@ hashes, applies the IPS files and then makes whole pages executable, in this ord
 
 - Only the intended bytes differ, and the tool refuses a `main` with other bytes.
 - 20.3.0: 80 MHz, the channel table and hosting pass the same checks as the options of the [patch tool](../../driver/README.md#patch).
-- 23.6.0: the channel table and the function that starts hosting. Joining and scanning are not touched and not tested there.
+- 23.6.0: the channel table and the function that starts hosting. Joining and scanning are not touched and not covered by these tests.
 - Three deliberate faults in the guard are noticed.
 
 Not tested: a console, and other custom loaders.

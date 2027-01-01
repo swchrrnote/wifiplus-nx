@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-01
+
+- **ips_patch**: the channel file for HOS 23.6.0 [works on a console](findings/console_tests.md).
+
 ## 2026-12-31
 
 - **wpa3_ips**: WPA3 as [one IPS file](components/wpa3_ips.md) for HOS 20.3.0 and 23.6.0, without loader or `subsdk0`. Passes the
